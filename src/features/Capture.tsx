@@ -108,6 +108,7 @@ export function CapturePage() {
       >
         <Table
           rows={list(data.files)}
+          empty={files.busy ? '正在读取…' : files.error ? '未能读取记录' : '尚无保存的捕获记录'}
           rowKey="id"
           columns={[
             { key: 'createdAt', title: '创建时间', render: date },
@@ -164,6 +165,7 @@ export function CapturePage() {
           </Card>
           <Card
             title="数据包预览"
+            className="packet-table"
             caption="展示前 1000 条记录；完整文件可用 Wireshark 打开。"
             actions={
               <label className="search-input">
@@ -179,13 +181,14 @@ export function CapturePage() {
           >
             <Table
               rows={packets}
+              empty={query ? '没有符合条件的报文' : '没有可预览的报文'}
               columns={[
                 { key: 'number', title: '#' },
-                { key: 'source', title: '源地址', className: 'mono' },
-                { key: 'destination', title: '目的地址', className: 'mono' },
-                { key: 'protocol', title: '协议' },
-                { key: 'sourcePort', title: '源端口' },
-                { key: 'destinationPort', title: '目的端口' },
+                { key: 'source', title: '源地址', className: 'mono table-token' },
+                { key: 'destination', title: '目的地址', className: 'mono table-token' },
+                { key: 'protocol', title: '协议', className: 'table-token' },
+                { key: 'sourcePort', title: '源端口', className: 'table-token' },
+                { key: 'destinationPort', title: '目的端口', className: 'table-token' },
                 { key: 'length', title: '长度' },
                 {
                   key: 'hex',

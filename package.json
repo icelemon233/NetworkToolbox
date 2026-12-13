@@ -1,6 +1,6 @@
 {
   "name": "network-toolbox",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -12,19 +12,24 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src desktop scripts public",
     "format": "prettier --write src desktop scripts public *.json *.ts *.html *.yaml",
     "format:check": "prettier --check src desktop scripts public *.json *.ts *.html *.yaml",
     "assets": "node scripts/icon.mjs",
     "build": "pnpm assets && pnpm typecheck && vite build",
-    "test": "vitest run && node --test scripts/window-preferences-test.mjs scripts/installer-artwork-test.mjs",
+    "test": "vitest run --dir src && node --test scripts/*-test.mjs scripts/*.test.mjs",
+    "test:tray-menu": "node scripts/test-tray-menu.mjs",
     "preview:local": "node scripts/preview.mjs",
     "desktop": "electron .",
-    "package:dir": "electron-builder --win --dir --publish never",
-    "package": "electron-builder --win zip --publish never && pwsh -NoProfile -File scripts/build-installer.ps1",
-    "package:installer": "pwsh -NoProfile -File scripts/build-installer.ps1"
+    "package:dir": "node scripts/package-directory.mjs",
+    "package": "pnpm package:dir && pwsh -NoProfile -File scripts/build-installer.ps1",
+    "package:installer": "pwsh -NoProfile -File scripts/build-installer.ps1",
+    "dev:renderer": "vite --host 127.0.0.1",
+    "build:native": "pwsh -NoProfile -File scripts/build-native.ps1",
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "build:app": "pwsh -NoProfile -File scripts/build.ps1 && pnpm package:dir"
   },
   "dependencies": {
     "@radix-ui/react-select": "2.4.1",
@@ -66,6 +71,14 @@
       "desktop/native-client.cjs",
       "desktop/window-preferences.cjs",
       "desktop/window-shell.cjs",
+      "desktop/maintenance.cjs",
+      "desktop/tray-menu.cjs",
+      "desktop/tray-menu-layout.cjs",
+      "desktop/tray-menu-preload.cjs",
+      "desktop/tray-menu-renderer.js",
+      "desktop/tray-menu.html",
+      "desktop/tray-menu.css",
+      "desktop/tray-menu-icons.json",
       "desktop/window-shell.json",
       "desktop/win32/window-frame.node",
       "desktop/product.json",
@@ -73,7 +86,8 @@
       "assets/icon.ico",
       "assets/tray.png",
       "assets/brand-manifest.json",
-      "package.json"
+      "package.json",
+      "desktop/qa-access.cjs"
     ],
     "asarUnpack": [
       "desktop/win32/window-frame.node"
@@ -94,9 +108,7 @@
       }
     ],
     "win": {
-      "target": [
-        "zip"
-      ],
+      "target": "dir",
       "artifactName": "NetworkToolbox-${version}-windows-x64.${ext}",
       "icon": "assets/icon.ico",
       "requestedExecutionLevel": "asInvoker",

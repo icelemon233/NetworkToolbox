@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from './shared/context';
-import { bridge, isPreview, isDesktop, isUiQa } from './shared/bridge';
+import { bridge, isPreview, isDesktop, isUiQa, isFixtureQa } from './shared/bridge';
 import { useSidebar } from './shared/useSidebar';
 import { useModalDialog } from './shared/dialog';
 import { Select, ErrorNotice } from './shared/ui';
@@ -299,6 +299,7 @@ export default function App() {
             </div>
             <div className="topbar-right">
               {isUiQa && <span className="business-status">界面验收 · 检测已停用</span>}
+              {isFixtureQa && <span className="business-status">界面验收 · 合成资料</span>}
               <button
                 className="icon-button tool-search"
                 aria-label="查找工具"
@@ -361,9 +362,19 @@ export default function App() {
             <footer className="app-footer">
               <span>
                 <i className="status-dot" />
-                {isUiQa ? '隔离界面验收' : '本机数据 · Windows 原生采集'}
+                {isUiQa
+                  ? '隔离界面验收'
+                  : isFixtureQa
+                    ? '合成资料 · 非真实测量'
+                    : '本机数据 · Windows 原生采集'}
               </span>
-              <span>{isUiQa ? '本机服务未启动' : '联网测试由你手动开始'}</span>
+              <span>
+                {isUiQa
+                  ? '本机服务未启动'
+                  : isFixtureQa
+                    ? '网络检测已停用'
+                    : '联网测试由你手动开始'}
+              </span>
             </footer>
           </main>
         </div>
@@ -458,7 +469,6 @@ export default function App() {
                 <button key={i.id} onClick={() => openPage(i.id)}>
                   <i.icon size={18} />
                   <span>{i.label}</span>
-                  <small>打开工具</small>
                 </button>
               ))}
               {!all.length && <p>没有匹配的工具</p>}

@@ -4,7 +4,8 @@ import { bridge, isDesktop, isUiQa } from '../shared/bridge';
 import { productName, productVersion, developer } from '../shared/product';
 import { useAction, useApp } from '../shared/context';
 import { row, list, text, date, type Job } from '../shared/models';
-import { diffRecords, type Difference } from '../shared/diff';
+import { ComparisonResult, HistoryRecordDialog } from './HistoryRecords';
+import { useModalDialog } from '../shared/dialog';
 import {
   Select,
   PageHeader,
@@ -37,20 +38,30 @@ const typeNames: Record<string, string> = {
   traffic: '进程流量',
 };
 export function HistoryPage() {
-  const action = useAction(),
-    detail = useAction(),
-    compare = useAction();
+  const action = useAction();
+  const [detail, setDetail] = useState('');
+  const [pair, setPair] = useState<[string, string] | null>(null);
+  const [remove, setRemove] = useState('');
+  const confirmation = useModalDialog(!!remove);
   const [type, setType] = useState('all'),
     [a, setA] = useState(''),
-    [b, setB] = useState(''),
-    [diff, setDiff] = useState<Difference[] | null>(null);
-  const { notify } = useApp();
-  const load = () => action.run(() => bridge.call('history.list'));
+    [b, setB] = useState('');
+  const load = () => {
+    setPair(null);
+    return action.run(() => bridge.call('history.list'));
+  };
   useEffect(() => {
     void load();
   }, []);
   const all = list(action.data).map(row),
     rows = all.filter((r) => type === 'all' || r.type === type);
+  const validPair =
+    !!a && !!b && a !== b && all.some((r) => r.id === a) && all.some((r) => r.id === b);
+  const options = all.map((r) => (
+    <option key={text(r.id)} value={text(r.id)}>
+      {text(r.title)} · {date(r.createdAt)}
+    </option>
+  ));
   return (
     <>
       <PageHeader
@@ -63,69 +74,58 @@ export function HistoryPage() {
           </Button>
         }
       />
-      <Card
-        title="选择两次记录对比"
-        caption="忽略记录时间与瞬时网卡累计字节；按网卡 / BSSID 标识匹配条目。"
-      >
-        <form
-          className="toolbar"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void compare.run(async () => {
-              const [before, after] = await Promise.all([
-                bridge.call('history.read', { id: a }),
-                bridge.call('history.read', { id: b }),
-              ]);
-              const result = diffRecords(row(before).data, row(after).data);
-              setDiff(result);
-              return result;
-            });
-          }}
+      {all.length >= 2 && (
+        <Card
+          title="对比记录"
+          className="comparison-panel"
+          caption="按网卡和 BSSID 匹配，忽略时间与累计流量。"
         >
-          <Field label="调整前" className="grow">
-            <Select required value={a} onValueChange={(selectedValue) => setA(selectedValue)}>
-              <option value="">选择记录</option>
-              {all.map((r) => (
-                <option key={text(r.id)} value={text(r.id)}>
-                  {date(r.createdAt)} · {text(r.title)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="调整后" className="grow">
-            <Select required value={b} onValueChange={(selectedValue) => setB(selectedValue)}>
-              <option value="">选择记录</option>
-              {all.map((r) => (
-                <option key={text(r.id)} value={text(r.id)}>
-                  {date(r.createdAt)} · {text(r.title)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Button
-            type="submit"
-            variant="primary"
-            busy={compare.busy}
-            disabled={!a || !b || a === b}
+          <form
+            className="toolbar"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (validPair) setPair([a, b]);
+            }}
           >
-            <GitCompareArrows size={15} />
-            比较变化
-          </Button>
-        </form>
-        <ErrorNotice error={compare.error} />
-        {diff !== null && (
-          <Table
-            rows={diff}
-            columns={[
-              { key: 'path', title: '变化字段', className: 'mono' },
-              { key: 'before', title: '调整前' },
-              { key: 'after', title: '调整后' },
-            ]}
-            empty="选定记录在可比较字段上没有变化"
-          />
-        )}
-      </Card>
+            <Field label="调整前" className="grow">
+              <Select
+                required
+                value={a}
+                onValueChange={(selectedValue) => {
+                  setPair(null);
+                  setA(selectedValue);
+                }}
+              >
+                <option value="">选择记录</option>
+                {options}
+              </Select>
+            </Field>
+            <Field label="调整后" className="grow">
+              <Select
+                required
+                value={b}
+                onValueChange={(selectedValue) => {
+                  setPair(null);
+                  setB(selectedValue);
+                }}
+              >
+                <option value="">选择记录</option>
+                {options}
+              </Select>
+            </Field>
+            <Button type="submit" variant="primary" disabled={!validPair}>
+              <GitCompareArrows size={15} />
+              比较变化
+            </Button>
+          </form>
+          {a && a === b && <p className="form-hint">请选择两条不同的记录。</p>}
+          {pair && validPair && pair[0] === a && pair[1] === b && (
+            <ComparisonResult key={JSON.stringify(pair)} pair={pair} />
+          )}
+        </Card>
+      )}
       <Card
+        className="history-records"
         title={`检测与修改记录 · ${rows.length}`}
         actions={
           <Select
@@ -144,6 +144,15 @@ export function HistoryPage() {
       >
         <Table
           rows={rows}
+          empty={
+            action.busy
+              ? '正在读取…'
+              : action.error
+                ? '记录读取失败'
+                : all.length
+                  ? '此类型没有记录'
+                  : '暂无历史记录'
+          }
           rowKey="id"
           columns={[
             { key: 'createdAt', title: '时间', render: date },
@@ -154,11 +163,7 @@ export function HistoryPage() {
               title: '操作',
               render: (v) => (
                 <div className="button-row">
-                  <Button
-                    variant="ghost"
-                    busy={detail.busy}
-                    onClick={() => void detail.run(() => bridge.call('history.read', { id: v }))}
-                  >
+                  <Button variant="ghost" onClick={() => setDetail(text(v))}>
                     <FileText size={14} />
                     查看
                   </Button>
@@ -166,13 +171,8 @@ export function HistoryPage() {
                   <Button
                     variant="ghost"
                     aria-label="删除此条历史记录"
-                    onClick={() =>
-                      void action.run(async () => {
-                        await bridge.call('history.delete', { id: v });
-                        await load();
-                        notify('历史记录已删除');
-                      })
-                    }
+                    busy={action.busy}
+                    onClick={() => setRemove(text(v))}
                   >
                     <Trash2 size={14} />
                   </Button>
@@ -181,15 +181,47 @@ export function HistoryPage() {
             },
           ]}
         />
-        <ErrorNotice error={action.error || detail.error} />
+        {!remove && <ErrorNotice error={action.error} />}
       </Card>
-      {detail.data !== null && (
-        <Card
-          title={text(row(detail.data).title, '检测详情')}
-          caption={date(row(detail.data).createdAt)}
+      {detail && <HistoryRecordDialog id={detail} onClose={() => setDetail('')} />}
+      {remove && (
+        <dialog
+          ref={confirmation}
+          className="plan-dialog history-remove"
+          aria-labelledby="confirm-delete"
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!action.busy) setRemove('');
+          }}
         >
-          <RawData data={row(detail.data).data} label="展开完整记录" />
-        </Card>
+          <h2 id="confirm-delete">删除这条历史记录？</h2>
+          <p>
+            {text(all.find((record) => record.id === remove)?.title)} ·{' '}
+            {date(all.find((record) => record.id === remove)?.createdAt)}
+          </p>
+          <ErrorNotice error={action.error} />
+          <div className="dialog-actions">
+            <Button disabled={action.busy} onClick={() => setRemove('')}>
+              取消
+            </Button>
+            <Button
+              variant="danger"
+              busy={action.busy}
+              onClick={() =>
+                void action.run(async () => {
+                  await bridge.call('history.delete', { id: remove });
+                  setRemove('');
+                  if (remove === a) setA('');
+                  if (remove === b) setB('');
+                  setPair(null);
+                  return bridge.call('history.list');
+                }, '历史记录已删除')
+              }
+            >
+              删除记录
+            </Button>
+          </div>
+        </dialog>
       )}
       <Notice>最多保留 500 条检测记录。导出报告会移除凭据字段，仍可能含网络名称和设备地址。</Notice>
     </>
@@ -200,7 +232,6 @@ export function TasksPage() {
   const running = app.jobs.filter((j) => j.state === 'running');
   return (
     <>
-      <PageHeader title="后台检测任务" description="任务由你手动启动；最小化到托盘后继续运行。" />
       <div className="tasks-summary">
         <span className={`status-dot ${running.length ? 'pulse' : 'off'}`} />
         <strong>{running.length}</strong> 个正在运行的任务
@@ -210,14 +241,16 @@ export function TasksPage() {
         app.jobs.map((job) => (
           <Card key={job.id}>
             <JobControl job={job} />
-            <progress
-              className="task-progress"
-              value={job.progress}
-              max={100}
-              aria-label={`${job.title}进度`}
-            />
+            {job.state === 'running' && (
+              <progress
+                className="task-progress"
+                value={job.progress > 0 && job.progress <= 100 ? job.progress : undefined}
+                max={100}
+                aria-label={`${job.title}进度`}
+              />
+            )}
             <div className="task-meta">
-              <span>开始于 {date(job.startedAt)}</span>
+              {job.state === 'running' && <span>开始于 {date(job.startedAt)}</span>}
               <span>
                 {Math.max(
                   (job as Job & { sampleCount?: number }).sampleCount ?? 0,
@@ -225,7 +258,9 @@ export function TasksPage() {
                 )}{' '}
                 个样本
               </span>
-              <span>{job.progress}%</span>
+              {job.state === 'running' && job.progress > 0 && job.progress <= 100 && (
+                <span>{job.progress}%</span>
+              )}
             </div>
             {job.state !== 'running' && <RawData data={job.result} />}
           </Card>
@@ -263,15 +298,10 @@ export function SettingsPage() {
           <div className="settings-body">
             <Field label="主题">
               <Select
-                leadingIcon={
-                  app.theme === 'system' ? (
-                    <Monitor size={18} />
-                  ) : app.theme === 'light' ? (
-                    <Sun size={18} />
-                  ) : (
-                    <Moon size={18} />
-                  )
-                }
+                optionIcon={(value) => {
+                  const Icon = value === 'system' ? Monitor : value === 'light' ? Sun : Moon;
+                  return <Icon size={18} strokeWidth={1.65} />;
+                }}
                 value={app.theme}
                 onValueChange={(selectedValue) => {
                   if (
@@ -311,7 +341,7 @@ export function SettingsPage() {
                 <option value="quit">退出应用</option>
               </Select>
             </Field>
-            <p className="form-hint">最小化保留在任务栏。</p>
+
             <KeyValues
               items={[
                 ['外网检测', '由你手动开始'],

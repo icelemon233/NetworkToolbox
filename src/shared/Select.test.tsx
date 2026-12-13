@@ -44,6 +44,30 @@ function Protocol({ disabled = false }: { disabled?: boolean }) {
 }
 
 describe('Select interaction contract', () => {
+  it('keeps option icons in the menu and one matching icon in the trigger', async () => {
+    const user = userEvent.setup();
+    render(
+      <Select
+        value="light"
+        onValueChange={vi.fn()}
+        optionIcon={(value) => <svg data-icon={value} />}
+      >
+        <option value="light">浅色</option>
+        <option value="dark">深色</option>
+      </Select>,
+    );
+    const trigger = screen.getByRole('combobox');
+    await user.click(trigger);
+    expect(trigger.querySelectorAll('[data-icon="light"]')).toHaveLength(1);
+    expect(
+      screen.getByRole('option', { name: '浅色' }).querySelector('[data-icon="light"]'),
+    ).not.toBeNull();
+    expect(
+      screen.getByRole('option', { name: '深色' }).querySelector('[data-icon="dark"]'),
+    ).not.toBeNull();
+    expect(trigger.textContent).toBe('浅色');
+  });
+
   it('selects an option by pointer and returns focus to the trigger', async () => {
     const user = userEvent.setup();
     render(<Protocol />);

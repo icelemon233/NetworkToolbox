@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Globe, Calculator, Power, Route } from 'lucide-react';
-import { bridge } from '../shared/bridge';
+import { bridge, isFixtureQa } from '../shared/bridge';
 import { useAction } from '../shared/context';
 import { row, list, text } from '../shared/models';
 import {
@@ -138,7 +138,14 @@ export function ToolsPage() {
           )}
           <RawData data={publicIp.data} />
         </Card>
-        <Card title="Windows 路由表" caption="查看本机的目的网段、下一跳与接口。">
+        <Card
+          title={isFixtureQa ? '合成路由表' : 'Windows 路由表'}
+          caption={
+            isFixtureQa
+              ? '查看合成的目的网段、下一跳与接口。'
+              : '查看本机的目的网段、下一跳与接口。'
+          }
+        >
           <Button busy={routes.busy} onClick={() => void routes.run(() => bridge.call('routes'))}>
             <Route size={15} />
             读取路由表
@@ -154,9 +161,9 @@ export function ToolsPage() {
           <Table
             rows={Array.isArray(routes.data) ? routes.data : [routes.data]}
             columns={[
-              { key: 'DestinationPrefix', title: '目标网段', className: 'mono' },
-              { key: 'NextHop', title: '下一跳', className: 'mono' },
-              { key: 'InterfaceAlias', title: '接口' },
+              { key: 'DestinationPrefix', title: '目标网段', className: 'mono table-token' },
+              { key: 'NextHop', title: '下一跳', className: 'mono table-token' },
+              { key: 'InterfaceAlias', title: '接口', className: 'table-name' },
               { key: 'InterfaceIndex', title: '接口索引' },
               { key: 'RouteMetric', title: '路由开销' },
             ]}

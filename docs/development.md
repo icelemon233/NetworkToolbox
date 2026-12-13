@@ -1,6 +1,6 @@
 # Development
 
-Windows 11 x64, Node.js 24, pnpm 11.25.0 and .NET 10 SDK are the supported development target. Dependencies are locked.
+Use Windows 11 x64, Node.js 24, pnpm 11.25.0 and the .NET SDK version in `global.json`. Update the SDK and the native NuGet lock file together so locked restores use the same linker package locally and in CI.
 
 ```powershell
 pnpm install --frozen-lockfile
@@ -23,7 +23,7 @@ pnpm package
 
 `node scripts/preview.mjs` is a read-only localhost renderer preview. Packaged production requires the native bridge and does not substitute fixture data.
 
-`pnpm package` builds a portable ZIP and an Inno Setup 7.1.0 installer. It does not use the NSIS or NSIS-portable targets. The [shared native installer](../installer/inno/README.md) always offers current-user/all-users installation, an editable destination and separate desktop/Start menu shortcut choices. It follows Windows light/dark appearance. The compiler is verified and extracted in portable mode.
+`pnpm package` creates an Inno Setup 7.1.0 installer from the verified application payload. The [project structure](project-structure.md) documents the common desktop development and build commands. It does not use the NSIS or NSIS-portable targets. The [shared native installer](../installer/inno/README.md) always offers current-user/all-users installation, an editable destination and separate desktop/Start menu shortcut choices. It follows Windows light/dark appearance. The compiler is verified and extracted in portable mode.
 
 The installer uses a temporary native worker to request normal exit of the exact installed app and waits for the app and worker before writing files. It stops on timeout. Silent setup refuses a running app unless `/CLOSEAPP` requests normal exit. The old registration and known uninstaller are retired after success. Inno's uninstall log removes owned files and preserves unrelated files and `%APPDATA%\\NetworkToolbox`.
 

@@ -12,13 +12,55 @@ const {
   nativeTheme,
   screen,
 } = require('electron');
+const developmentUrl = process.env.CINNA_DEV_SERVER_URL;
+if (developmentUrl) {
+  const address = new URL(developmentUrl);
+  if (
+    app.isPackaged ||
+    address.protocol !== 'http:' ||
+    address.hostname !== '127.0.0.1' ||
+    address.username ||
+    address.password ||
+    address.pathname !== '/' ||
+    address.search ||
+    address.hash
+  ) {
+    throw new Error('Development rendering requires an unpackaged app and its loopback server.');
+  }
+}
+
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { NativeClient } = require('./native-client.cjs');
+const { assertReadOnlyQaCall, loadUiQaFixtures } = require('./qa-access.cjs');
 const { loadWindowPreferences } = require('./window-preferences.cjs');
 const { uiQaSession } = require('./window-shell.cjs');
-let win, tray, client;
+const { startMaintenance } = require('./maintenance.cjs');
+const { TrayMenu } = require('./tray-menu.cjs');
+let maintenancePending = false,
+  stopMaintenance;
+let nativeActionDepth = 0;
+const maintenanceReads = new Set([
+  'meta',
+  'overview',
+  'jobs.list',
+  'capture.list',
+  'history.list',
+  'history.read',
+  'config.snapshots',
+  'jobs.cancel',
+  'capture.stop',
+]);
+const restoreMode =
+  process.argv.find((argument) => argument.startsWith('--restore-window='))?.split('=')[1] ??
+  'normal';
+if (!['normal', 'tray', 'minimized', 'maximized'].includes(restoreMode))
+  throw new Error('Unknown restore window state.');
+let win, tray, trayMenu, client;
 let preferences;
+let qaFixtures;
+let fixtureEventsStarted = false;
+const fixtureTimers = new Set();
 let exiting = false;
 let quitPending = false;
 const product = require('./product.json');
@@ -27,6 +69,7 @@ const qa = uiQaSession(process.argv, app.getPath('appData'));
 app.setName(product.productName);
 app.setPath('userData', qa?.directory ?? path.join(app.getPath('appData'), 'NetworkToolbox'));
 function restoreWindow() {
+  trayMenu?.hide(false);
   if (qa?.hidden) return;
   if (!win || win.isDestroyed()) return;
   if (win.isMinimized()) win.restore();
@@ -52,21 +95,20 @@ async function hideToTray() {
   try {
     if (!tray || tray.isDestroyed())
       throw new Error('系统托盘不可用，窗口已保持打开。可在应用设置中退出。');
+    win.hide();
     if (!preferences.get().trayNoticeSeen) {
-      const choice = await dialog.showMessageBox(win, {
-        type: 'info',
-        title: '窗口将进入托盘',
-        message: '关闭窗口后，NetworkToolbox 会在系统托盘继续运行。',
-        detail: '点击托盘图标可重新打开，在托盘菜单中可退出。你也可以在“应用设置”中更改关闭行为。',
-        buttons: ['进入托盘', '取消'],
-        defaultId: 0,
-        cancelId: 1,
-        noLink: true,
-      });
-      if (choice.response !== 0) return;
+      if (!qa) {
+        try {
+          tray.displayBalloon({
+            title: product.productName,
+            content: '已在后台运行。单击托盘图标打开，右击可退出。',
+          });
+        } catch {
+          // Windows may suppress notifications. The verified tray entry remains available.
+        }
+      }
       await preferences.update({ trayNoticeSeen: true }, true);
     }
-    win.hide();
   } finally {
     trayPending = false;
   }
@@ -88,6 +130,7 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
     .then(async () => {
       app.setAppUserModelId(qa ? 'local.network.toolbox.ui-qa' : 'local.network.toolbox');
       const root = app.getAppPath();
+      if (qa?.fixtureFile) qaFixtures = await loadUiQaFixtures(qa.fixtureFile);
       const icon = path.join(root, 'assets/icon.png');
       preferences = await loadWindowPreferences(app.getPath('userData'));
       if (qa) {
@@ -98,7 +141,7 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
       }
       nativeTheme.themeSource = preferences.get().theme;
       const colors = themeColors();
-      if (!qa)
+      if (!qa || qa.nativeReadOnly)
         client = new NativeClient({
           root: app.isPackaged ? path.join(process.resourcesPath, 'native') : root,
           dataDirectory: app.getPath('userData'),
@@ -109,7 +152,9 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
         height: qa?.height ?? 940,
         minWidth: 920,
         minHeight: 680,
-        title: qa ? `${product.productName} · UI QA` : product.productName,
+        title: qa
+          ? `${product.productName} · UI QA${qa.fixtureFile ? ' · 合成资料' : qa.nativeReadOnly ? ' · 只读缓存' : ''}`
+          : product.productName,
         backgroundColor: colors.background,
         frame: true,
         thickFrame: true,
@@ -131,7 +176,7 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
           additionalArguments: [
             `--toolbox-initial-theme=${preferences.get().theme}`,
             `--toolbox-native-theme=${nativeTheme.shouldUseDarkColors ? 'dark' : 'light'}`,
-            ...(qa ? ['--toolbox-ui-qa'] : []),
+            ...(qa && !qa.nativeReadOnly && !qa.fixtureFile ? ['--toolbox-ui-qa'] : []),
           ],
         },
       });
@@ -167,8 +212,14 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
             }),
         );
       win.once('ready-to-show', () => {
-        if (!qa) win.show();
-        else if (!qa.hidden) win.showInactive();
+        if (qa?.hidden) return;
+        if (restoreMode === 'tray' && tray) win.hide();
+        else if (restoreMode === 'minimized') win.minimize();
+        else {
+          if (restoreMode === 'maximized') win.maximize();
+          if (qa) win.showInactive();
+          else win.show();
+        }
       });
       Menu.setApplicationMenu(null);
       session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) =>
@@ -178,9 +229,15 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
       win.webContents.on('will-navigate', (event) => event.preventDefault());
       if (qa) win.on('page-title-updated', (event) => event.preventDefault());
       if (qa) {
-        const recordMetrics = () => {
+        const recordMetrics = async () => {
           const bounds = win.getBounds();
           const metrics = {
+            version: product.version,
+            rendererReady: await win.webContents
+              .executeJavaScript(
+                "!!document.querySelector('.app-shell .settings-section')&&!document.querySelector('.fatal')",
+              )
+              .catch(() => false),
             pid: process.pid,
             handle: win.getNativeWindowHandle().toString('hex'),
             requested: { width: qa.width, height: qa.height },
@@ -199,6 +256,9 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
         };
         for (const event of ['ready-to-show', 'resize', 'maximize', 'unmaximize'])
           win.on(event, recordMetrics);
+        win.webContents.once('did-finish-load', () => {
+          setTimeout(() => void recordMetrics(), 1000);
+        });
       }
       function trusted(event) {
         if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame)
@@ -210,7 +270,8 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
           event.returnValue = {
             theme: preferences.get().theme,
             nativeTheme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
-            uiQa: Boolean(qa),
+            uiQa: Boolean(qa && !qa.nativeReadOnly && !qa.fixtureFile),
+            fixtureData: Boolean(qaFixtures),
           };
         } catch {
           event.returnValue = null;
@@ -218,7 +279,20 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
       });
       ipcMain.handle('toolbox:call', async (event, method, params) => {
         trusted(event);
-        if (qa) {
+        if ((maintenancePending || quitPending) && !maintenanceReads.has(method))
+          throw new Error('正在准备升级或退出，请等待当前任务完成。');
+        if (qaFixtures) {
+          const result = qaFixtures.call(method, params);
+          return method === 'meta'
+            ? {
+                ...result,
+                version: product.version,
+                dataDirectory: qa.directory,
+                fixtureData: true,
+              }
+            : result;
+        }
+        if (qa && !qa.nativeReadOnly) {
           if (method === 'meta')
             return {
               version: product.version,
@@ -228,10 +302,35 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
             };
           throw new Error('界面验收模式未启动本机服务，网络检测与配置操作已停用。');
         }
+        if (qa?.nativeReadOnly) assertReadOnlyQaCall(method, params);
         return client.call(method, params);
+      });
+      ipcMain.on('toolbox:qa-ready', (event) => {
+        try {
+          trusted(event);
+        } catch {
+          return;
+        }
+        if (!qaFixtures || fixtureEventsStarted) return;
+        fixtureEventsStarted = true;
+        qaFixtures.events.forEach((message, index) => {
+          const timer = setTimeout(
+            () => {
+              fixtureTimers.delete(timer);
+              if (!win.isDestroyed()) win.webContents.send('toolbox:event', message);
+            },
+            150 + index * 25,
+          );
+          fixtureTimers.add(timer);
+        });
+      });
+      win.once('closed', () => {
+        for (const timer of fixtureTimers) clearTimeout(timer);
+        fixtureTimers.clear();
       });
       ipcMain.handle('toolbox:export', async (event, id, kind) => {
         trusted(event);
+        if (maintenancePending) throw new Error('正在准备升级，请等待当前任务完成。');
         if (qa) throw new Error('界面验收模式不导出检测记录。');
         if (
           typeof id !== 'string' ||
@@ -240,16 +339,21 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
         )
           throw new Error('导出参数不正确');
         const result = await client.call('export', { id, kind });
-        const choice = await dialog.showSaveDialog(win, {
-          defaultPath: result.fileName,
-          filters:
-            kind === 'capture'
-              ? [{ name: 'pcapng', extensions: ['pcapng'] }]
-              : [{ name: 'HTML 报告', extensions: ['html'] }],
-        });
-        if (choice.canceled || !choice.filePath) return { cancelled: true };
-        await fs.writeFile(choice.filePath, Buffer.from(result.base64, 'base64'));
-        return { saved: true, path: choice.filePath };
+        nativeActionDepth++;
+        try {
+          const choice = await dialog.showSaveDialog(win, {
+            defaultPath: result.fileName,
+            filters:
+              kind === 'capture'
+                ? [{ name: 'pcapng', extensions: ['pcapng'] }]
+                : [{ name: 'HTML 报告', extensions: ['html'] }],
+          });
+          if (choice.canceled || !choice.filePath) return { cancelled: true };
+          await fs.writeFile(choice.filePath, Buffer.from(result.base64, 'base64'));
+          return { saved: true, path: choice.filePath };
+        } finally {
+          nativeActionDepth--;
+        }
       });
       ipcMain.handle('toolbox:open', async (event, value) => {
         trusted(event);
@@ -288,10 +392,16 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
         trusted(event);
         if (action === 'get') return publicPreferences();
         if (action !== 'set') throw new Error('窗口偏好操作不支持');
-        const saved = await preferences.update(patch);
-        nativeTheme.themeSource = saved.theme;
-        updateWindowTheme();
-        return publicPreferences();
+        if (maintenancePending) throw new Error('正在准备升级，请等待当前任务完成。');
+        nativeActionDepth++;
+        try {
+          const saved = await preferences.update(patch);
+          nativeTheme.themeSource = saved.theme;
+          updateWindowTheme();
+          return publicPreferences();
+        } finally {
+          nativeActionDepth--;
+        }
       });
       client?.on('event', (event) => {
         if (!win.isDestroyed()) win.webContents.send('toolbox:event', event);
@@ -318,15 +428,22 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
       try {
         tray = new Tray(nativeImage.createFromPath(path.join(root, 'assets/tray.png')));
         tray.setToolTip(qa ? `${product.productName} · UI QA` : product.productName);
-        tray.setContextMenu(
-          Menu.buildFromTemplate([
+        trayMenu = new TrayMenu({
+          restoreFocus: () => tray?.focus(),
+          reportError: (error) =>
+            void dialog.showMessageBox(win, { type: 'error', message: error.message }),
+          items: [
             {
+              id: 'open',
+              icon: 'app-window',
               label: `打开 ${product.productName}`,
               click: () => {
                 restoreWindow();
               },
             },
             {
+              id: 'tasks',
+              icon: 'activity',
               label: '后台检测任务',
               click: () => {
                 restoreWindow();
@@ -336,15 +453,25 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
                 });
               },
             },
-            { type: 'separator' },
-            { label: '退出', click: () => app.quit() },
-          ]),
-        );
+            {},
+            { id: 'exit', icon: 'power', label: '退出应用', click: () => app.quit() },
+          ],
+        });
+        await trayMenu.ready;
+        tray.on('right-click', (_event, bounds) => {
+          void trayMenu
+            .popup(bounds)
+            .catch((error) =>
+              dialog.showMessageBox(win, { type: 'error', message: error.message }),
+            );
+        });
         tray.on('double-click', () => {
           restoreWindow();
         });
         tray.on('click', restoreWindow);
       } catch {
+        trayMenu?.dispose();
+        trayMenu = undefined;
         tray?.destroy();
         tray = undefined;
         win.once('ready-to-show', () => {
@@ -365,11 +492,52 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
             );
         }
       });
-      await win.loadFile(path.join(root, 'dist/index.html'));
+      if (developmentUrl) await win.loadURL(developmentUrl);
+      else await win.loadFile(path.join(root, 'dist/index.html'));
+      stopMaintenance = startMaintenance({
+        directory: app.getPath('userData'),
+        product,
+        setPending: (value) => {
+          maintenancePending = value;
+        },
+        observe: async () => {
+          const page = await win.webContents.executeJavaScript(
+            `({healthy:!!document.querySelector('.app-shell')&&!document.querySelector('.fatal'),unsaved:!!document.querySelector('form[data-cinna-dirty=true],dialog[open]'),busy:!!document.querySelector('[aria-busy=true]')})`,
+          );
+          const jobs = client ? await client.call('jobs.list') : [];
+          const capture = client ? await client.call('capture.list') : null;
+          const pending =
+            client &&
+            [...client.pending.values()].some((task) => !maintenanceReads.has(task.method));
+          return {
+            ...page,
+            busy:
+              page.busy ||
+              !!pending ||
+              nativeActionDepth > 0 ||
+              trayPending ||
+              quitPending ||
+              jobs.some((job) => !['completed', 'failed', 'cancelled'].includes(job.state)) ||
+              !!capture?.session,
+            windowState: win.isMinimized()
+              ? 'minimized'
+              : !win.isVisible()
+                ? 'tray'
+                : win.isMaximized()
+                  ? 'maximized'
+                  : 'normal',
+          };
+        },
+        exit: async () => {
+          app.quit();
+        },
+      });
     })
     .catch(async (error) => {
       await dialog.showMessageBox({ type: 'error', title: '启动失败', message: error.message });
       await client?.close();
+      trayMenu?.dispose();
+      trayMenu = undefined;
       tray?.destroy();
       exiting = true;
       app.quit();
@@ -381,7 +549,7 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
     quitPending = true;
     (async () => {
       try {
-        const capture = await client?.call('capture.list');
+        const capture = client?.isStopped() ? null : await client?.call('capture.list');
         if (capture?.session) {
           const choice = await dialog.showMessageBox(win, {
             type: 'question',
@@ -395,7 +563,10 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
           await client.call('capture.stop');
         }
         await client?.close();
+        await stopMaintenance?.();
         exiting = true;
+        trayMenu?.dispose();
+        trayMenu = undefined;
         tray?.destroy();
         app.quit();
       } catch (error) {

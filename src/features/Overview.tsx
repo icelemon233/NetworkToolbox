@@ -14,19 +14,9 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useApp, useAction } from '../shared/context';
-import { bridge } from '../shared/bridge';
+import { bridge, isFixtureQa } from '../shared/bridge';
 import { formatBytes, row, text } from '../shared/models';
-import {
-  Card,
-  PageHeader,
-  Metric,
-  Button,
-  KeyValues,
-  Empty,
-  Notice,
-  ErrorNotice,
-  Badge,
-} from '../shared/ui';
+import { Card, Metric, Button, KeyValues, Empty, Notice, ErrorNotice, Badge } from '../shared/ui';
 import { LineChart } from '../shared/charts';
 export function OverviewPage() {
   const app = useApp(),
@@ -53,18 +43,6 @@ export function OverviewPage() {
   const ip = a?.addresses.find((x) => x.family === 'InterNetwork');
   return (
     <>
-      <PageHeader
-        title="网络总览"
-        actions={
-          <Button
-            busy={action.busy}
-            onClick={() => void action.run(() => bridge.call('history.snapshot'), '网络快照已保存')}
-          >
-            <Camera size={15} />
-            保存快照
-          </Button>
-        }
-      />
       {!o ? (
         <Empty
           title={app.overviewError ? '本机网络读取失败' : '正在读取本机网络'}
@@ -84,7 +62,7 @@ export function OverviewPage() {
           <div className="connection-card">
             <div className="connection-intro">
               <div className="connection-icon">
-                <Wifi size={24} />
+                {c || a?.type === 'Wireless80211' ? <Wifi size={24} /> : <Network size={24} />}
               </div>
               <div>
                 <div className="connection-name">{c?.ssid ?? a?.name ?? '未选择网卡'}</div>
@@ -95,9 +73,20 @@ export function OverviewPage() {
                   {current?.protocol ?? a?.type ?? '等待连接'}
                 </span>
               </div>
-              <Badge tone={a?.status === 'Up' ? 'good' : 'neutral'}>
-                {current?.band ?? '当前适配器'}
-              </Badge>
+              <div className="connection-actions">
+                <Badge tone={a?.status === 'Up' ? 'good' : 'neutral'}>
+                  {current?.band ?? '当前适配器'}
+                </Badge>
+                <Button
+                  busy={action.busy}
+                  onClick={() =>
+                    void action.run(() => bridge.call('history.snapshot'), '网络快照已保存')
+                  }
+                >
+                  <Camera size={15} />
+                  保存快照
+                </Button>
+              </div>
             </div>
             <div className="network-path">
               <div>
@@ -117,13 +106,13 @@ export function OverviewPage() {
               </div>
               <span className="path-link muted">
                 <span />
-                <small>外网按需检测</small>
+                <small>尚未检测</small>
                 <span />
               </span>
               <div className="muted">
                 <Globe size={24} />
                 <strong>互联网</strong>
-                <small>可手动检测连接</small>
+                <small>按需检测</small>
               </div>
             </div>
           </div>
@@ -132,7 +121,7 @@ export function OverviewPage() {
               label="接收链路速率"
               value={c ? Math.round(c.receiveMbps) : (a?.speedMbps ?? '—')}
               unit="Mbps"
-              detail="协商速率，不是下载测速"
+              detail="网卡协商速率"
               accent
             />
             <Metric
@@ -142,7 +131,9 @@ export function OverviewPage() {
               detail={
                 current
                   ? `信道 ${current.channel} · ${current.width ?? '未知'} MHz 广播频宽`
-                  : '刷新无线扫描后显示'
+                  : a?.type === 'Wireless80211'
+                    ? '暂无读数'
+                    : '当前网卡未使用 Wi-Fi'
               }
             />
             <Metric
@@ -152,7 +143,7 @@ export function OverviewPage() {
               detail={
                 ping
                   ? `${text(row(ping.result).sent)} 次探测 · ${text(row(ping.result).lossPercent)}% 丢包`
-                  : '尚未检测，点击连通性诊断开始'
+                  : '尚无探测记录'
               }
             />
             <Metric
@@ -163,44 +154,49 @@ export function OverviewPage() {
                   : '—'
               }
               unit="Mbps"
-              detail="所选网卡的实时字节计数"
+              detail={isFixtureQa ? '合成网卡字节计数' : '所选网卡的实时字节计数'}
             />
           </div>
           <div className="two-columns overview-columns">
             <Card
-              title="实时网络流量"
-              caption="仅统计所选网卡，避免物理网卡与虚拟网卡重复累加。"
+              title={isFixtureQa ? '网络流量（合成）' : '实时网络流量'}
+              caption={a?.name}
               actions={
                 <span className="live-label">
-                  <i className="status-dot pulse" />
-                  本机实时
+                  <i className={`status-dot ${rate ? 'pulse' : 'off'}`} />
+                  {isFixtureQa ? '合成资料' : rate ? '本机实时' : '等待读数'}
                 </span>
               }
             >
-              <LineChart
-                unit="Mbps"
-                label="网卡实时上下行流量"
-                series={[
-                  {
-                    name: '下载',
-                    color: 'var(--accent)',
-                    values: app.rates.map((r) => (r.down * 8) / 1e6),
-                  },
-                  {
-                    name: '上传',
-                    color: '#8d9cce',
-                    values: app.rates.map((r) => (r.up * 8) / 1e6),
-                  },
-                ]}
-              />
+              {app.rates.length ? (
+                <LineChart
+                  unit="Mbps"
+                  label={isFixtureQa ? '合成网卡上下行流量' : '网卡实时上下行流量'}
+                  series={[
+                    {
+                      name: '下载',
+                      color: 'var(--accent)',
+                      values: app.rates.map((r) => (r.down * 8) / 1e6),
+                    },
+                    {
+                      name: '上传',
+                      color: 'var(--good)',
+                      values: app.rates.map((r) => (r.up * 8) / 1e6),
+                    },
+                  ]}
+                />
+              ) : (
+                <Empty title={a?.status === 'Up' ? '等待流量样本' : '网卡未连接'} description="" />
+              )}
               <div className="traffic-totals">
                 <span>
                   <ArrowDownLeft size={15} />
-                  接口累计接收 <strong>{formatBytes(a?.receivedBytes ?? 0)}</strong>
+                  接口累计接收{' '}
+                  <strong>{a?.receivedBytes == null ? '—' : formatBytes(a.receivedBytes)}</strong>
                 </span>
                 <span>
                   <ArrowUpRight size={15} />
-                  累计发送 <strong>{formatBytes(a?.sentBytes ?? 0)}</strong>
+                  累计发送 <strong>{a?.sentBytes == null ? '—' : formatBytes(a.sentBytes)}</strong>
                 </span>
               </div>
             </Card>
@@ -233,8 +229,7 @@ export function OverviewPage() {
             </Card>
           </div>
           <div className="section-heading">
-            <h2>打开一个工具</h2>
-            <span>检测结果保存在这台电脑上</span>
+            <h2>常用工具</h2>
           </div>
           <div className="tool-grid">
             {[

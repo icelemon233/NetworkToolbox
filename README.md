@@ -27,11 +27,11 @@ Requires Windows 11 x64. The interface is in Simplified Chinese.
 
 ## Get started
 
-1. Install and open **NetworkToolbox**. The package includes its runtimes, so Node.js and a separate .NET installation are unnecessary.
+1. Run the Windows x64 installer from the release assets and open **NetworkToolbox**. The package includes its runtimes, so Node.js and a separate .NET installation are unnecessary.
 2. Select a tool, enter its target and start the measurement. Opening the app reads local interfaces and cached Wi-Fi information. Active scans and tests start when requested.
 3. Review or export the results. For configuration changes, inspect the proposed changes before applying them.
 
-The portable ZIP can be extracted and opened with `NetworkToolbox.exe`. To stop the app, choose **退出应用** (Exit app) in Settings or **退出** (Exit) in the tray menu.
+To stop the app, choose **退出应用** (Exit app) in Settings or **退出** (Exit) in the tray menu.
 
 ## Permissions and measurements
 

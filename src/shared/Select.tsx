@@ -1,3 +1,4 @@
+import windowShell from '../../desktop/window-shell.json';
 import {
   Children,
   Fragment,
@@ -53,6 +54,7 @@ export interface SelectProps {
   className?: string;
   title?: string;
   leadingIcon?: ReactNode;
+  optionIcon?: (value: string) => ReactNode;
   'aria-label'?: string;
   'aria-labelledby'?: string;
   'aria-describedby'?: string;
@@ -70,11 +72,13 @@ export function Select({
   className = '',
   title,
   leadingIcon,
+  optionIcon,
   ...aria
 }: SelectProps) {
   const options = readOptions(children);
   const placeholder = options.find((option) => option.value === '')?.label ?? '选择一项';
   const selected = String(value);
+  const triggerIcon = leadingIcon ?? optionIcon?.(selected);
   const trigger = useRef<HTMLButtonElement>(null);
   const errorId = useId();
   const [invalid, setInvalid] = useState(false);
@@ -112,9 +116,9 @@ export function Select({
             undefined
           }
         >
-          {leadingIcon && (
+          {triggerIcon && (
             <span className="select-leading" aria-hidden="true">
-              {leadingIcon}
+              {triggerIcon}
             </span>
           )}
           <span className="select-value">
@@ -128,9 +132,12 @@ export function Select({
           <Primitive.Content
             className="select-content"
             position="popper"
-            sideOffset={6}
+            sideOffset={windowShell.controls.dropdownTriggerGap}
             collisionPadding={12}
             hideWhenDetached
+            onPointerMove={() => {
+              document.documentElement.dataset.inputModality = 'pointer';
+            }}
           >
             <Primitive.ScrollUpButton className="select-scroll">
               <ChevronUp size={18} strokeWidth={1.65} />
@@ -146,10 +153,19 @@ export function Select({
                     textValue={optionText(option.label)}
                     className="select-item"
                   >
-                    <Primitive.ItemText>{option.label}</Primitive.ItemText>
-                    <Primitive.ItemIndicator className="select-check">
-                      <Check size={18} strokeWidth={1.65} />
-                    </Primitive.ItemIndicator>
+                    {optionIcon && (
+                      <span className="select-option-icon" aria-hidden="true">
+                        {optionIcon(option.value)}
+                      </span>
+                    )}
+                    <span className="select-item-label">
+                      <Primitive.ItemText>{option.label}</Primitive.ItemText>
+                    </span>
+                    <span className="select-check" aria-hidden="true">
+                      <Primitive.ItemIndicator>
+                        <Check size={18} strokeWidth={1.65} />
+                      </Primitive.ItemIndicator>
+                    </span>
                   </Primitive.Item>
                 ))}
             </Primitive.Viewport>

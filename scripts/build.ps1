@@ -1,4 +1,4 @@
-param([string]$Dotnet = 'dotnet', [switch]$Package)
+param([string]$Dotnet = '', [switch]$Package)
 $ErrorActionPreference = 'Stop'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 if (-not $env:HTTPS_PROXY) {
@@ -24,10 +24,9 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Renderer tests failed' }
   pnpm build
   if ($LASTEXITCODE -ne 0) { throw 'Renderer build failed' }
-  & $Dotnet restore native/NetworkToolbox.Native.csproj --locked-mode
-  if ($LASTEXITCODE -ne 0) { throw 'Native restore failed' }
-  & $Dotnet publish native/NetworkToolbox.Native.csproj -c Release --no-restore -o native/publish -p:DebugType=None -p:DebugSymbols=false
-  if ($LASTEXITCODE -ne 0) { throw 'Native publish failed' }
+  pnpm test:tray-menu
+  if ($LASTEXITCODE -ne 0) { throw 'Hidden tray menu regression failed' }
+  & (Join-Path $PSScriptRoot 'build-native.ps1') -Dotnet $Dotnet
   & '.\native\publish\NetworkToolbox.Native.exe' --self-test
   if ($LASTEXITCODE -ne 0) { throw 'Native tests failed' }
   if ($Package) {

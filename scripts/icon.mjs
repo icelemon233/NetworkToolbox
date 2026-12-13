@@ -2,10 +2,30 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { AppWindow, Activity, Power } from 'lucide-react';
 import { exportInstallerArtwork, installerArtwork } from './installer-artwork.mjs';
 import { verifyWindowFrame } from './build-window-frame.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
+await fs.writeFile(
+  path.join(root, 'desktop/tray-menu-icons.json'),
+  JSON.stringify(
+    Object.fromEntries(
+      Object.entries({ 'app-window': AppWindow, activity: Activity, power: Power }).map(
+        ([name, icon]) => [
+          name,
+          renderToStaticMarkup(
+            createElement(icon, { size: 18, strokeWidth: 1.65, 'aria-hidden': true }),
+          ),
+        ],
+      ),
+    ),
+    null,
+    2,
+  ) + '\n',
+);
 await verifyWindowFrame();
 const assets = path.join(root, 'assets');
 const sourceName = 'cinna-network-source.png';
@@ -28,6 +48,7 @@ const shellTokens = {
   'sidebar-width': sidebar.expandedWidth,
   'sidebar-compact-width': sidebar.collapsedWidth,
   'nav-height': sidebar.rowHeight,
+  'nav-gap': sidebar.rowGap,
   'nav-icon-size': sidebar.iconSize,
   'nav-icon-width': sidebar.iconColumnWidth,
   'nav-inset': sidebar.horizontalInset,
@@ -57,6 +78,25 @@ const shellTokens = {
   'settings-field-width': controls.settingsFieldWidth,
   'label-gap': controls.labelBottomGap,
   'space-section': content.sectionGap,
+  'space-header-body': content.headerBodyGap,
+  'space-panel': content.panelPadding,
+  'space-card': content.cardGap,
+  'space-actions': controls.actionGroupGap,
+  'space-button-icon': controls.buttonIconTextGap,
+  'space-button-inline': controls.buttonHorizontalPadding,
+  'space-text-pair': content.primarySecondaryTextGap,
+  'space-input-action': controls.inputActionGap,
+  'space-field-feedback': controls.fieldFeedbackGap,
+  'space-thumbnail-text': content.thumbnailTextGap,
+  'space-caption': content.imageCaptionGap,
+  'space-list-block': content.listRowVerticalPadding,
+  'space-fields': content.formFieldGroupGap,
+  'space-paragraph': content.paragraphGap,
+  'space-field-inline': controls.fieldHorizontalPadding,
+  'space-choice-label': controls.choiceControlLabelGap,
+  'space-footer': content.dialogContentActionsGap,
+  'space-dropdown': controls.dropdownTriggerGap,
+  'space-cell-inline': content.tableCellHorizontalPadding,
 };
 await fs.writeFile(
   path.join(root, 'src/window-shell.css'),

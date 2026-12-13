@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Network, RefreshCw, Activity, Search } from 'lucide-react';
-import { bridge } from '../shared/bridge';
+import { bridge, isFixtureQa } from '../shared/bridge';
 import { useAction, useApp, useJob } from '../shared/context';
-import { row, list, text, number, formatBytes } from '../shared/models';
+import { row, list, text, number, formatBytes, formatEndpoint } from '../shared/models';
 import {
   Select,
   PageHeader,
@@ -15,6 +15,7 @@ import {
   Table,
   Badge,
 } from '../shared/ui';
+
 export function LanPage() {
   const app = useApp(),
     action = useAction(),
@@ -48,10 +49,7 @@ export function LanPage() {
   );
   return (
     <>
-      <PageHeader
-        title="局域网设备"
-        description="发现当前私有网段中的设备，并结合 Windows 邻居缓存查看地址信息。"
-      />
+      <PageHeader title="局域网设备" />
       <Card
         title="选择发现范围"
         caption="支持当前网卡所在的 /23 至 /32 网段，每次最多 512 个地址。"
@@ -90,42 +88,54 @@ export function LanPage() {
         <ErrorNotice error={action.error} />
       </Card>
       <JobControl job={active.job} />
-      <Card
-        title={`发现记录 · ${rows.length}`}
-        actions={
-          <label className="search-input">
-            <Search size={14} />
-            <input
-              aria-label="筛选局域网设备"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="IP、MAC 或名称"
-            />
-          </label>
-        }
-      >
-        <Table
-          rows={rows}
-          rowKey="ip"
-          columns={[
-            { key: 'ip', title: 'IP 地址', className: 'mono' },
-            { key: 'name', title: '主机名' },
-            { key: 'mac', title: 'MAC 地址', className: 'mono' },
-            { key: 'vendor', title: '厂商线索' },
-            {
-              key: 'latency',
-              title: '响应延迟',
-              render: (v) => (typeof v === 'number' ? `${v} ms` : '—'),
-            },
-            {
-              key: 'state',
-              title: '状态',
-              render: (v) => <Badge tone={v === '已响应' ? 'good' : 'neutral'}>{text(v)}</Badge>,
-            },
-            { key: 'source', title: '信息来源' },
-          ]}
-        />
-      </Card>
+      {active.job && (
+        <Card
+          className="device-results"
+          title={`发现记录 · ${rows.length}`}
+          actions={
+            <label className="search-input">
+              <Search size={14} />
+              <input
+                aria-label="筛选局域网设备"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="IP、MAC 或名称"
+              />
+            </label>
+          }
+        >
+          <Table
+            rows={rows}
+            rowKey="ip"
+            empty={
+              active.job.state === 'running'
+                ? '正在等待结果…'
+                : query
+                  ? '没有匹配的设备'
+                  : active.job.state === 'failed'
+                    ? '未能获取记录'
+                    : '没有设备记录'
+            }
+            columns={[
+              { key: 'ip', title: 'IP 地址', className: 'mono table-token' },
+              { key: 'name', title: '主机名', className: 'table-name' },
+              { key: 'mac', title: 'MAC 地址', className: 'mono table-token' },
+              { key: 'vendor', title: '厂商线索' },
+              {
+                key: 'latency',
+                title: '响应延迟',
+                render: (v) => (typeof v === 'number' ? `${v} ms` : '—'),
+              },
+              {
+                key: 'state',
+                title: '状态',
+                render: (v) => <Badge tone={v === '已响应' ? 'good' : 'neutral'}>{text(v)}</Badge>,
+              },
+              { key: 'source', title: '信息来源' },
+            ]}
+          />
+        </Card>
+      )}
       <Notice>
         不响应 Ping
         的设备可能仍在线；邻居缓存可能已经过时。路由器设备列表提供另一种视角，可在“小米路由器”中查看。
@@ -135,6 +145,7 @@ export function LanPage() {
 }
 export function ConnectionsPage() {
   const action = useAction(),
+    monitor = useAction(),
     active = useJob('traffic');
   const [query, setQuery] = useState(''),
     [protocol, setProtocol] = useState('all'),
@@ -160,7 +171,13 @@ export function ConnectionsPage() {
     .filter(
       (r) =>
         (protocol === 'all' || r.protocol === protocol) &&
-        JSON.stringify(r).toLowerCase().includes(query.toLowerCase()),
+        (!query.trim() ||
+          [r.process, r.pid, r.localAddress, r.remoteAddress, r.localPort, r.remotePort].some(
+            (field) =>
+              String(field ?? '')
+                .toLowerCase()
+                .includes(query.trim().toLowerCase()),
+          )),
     )
     .map((r) => ({
       ...r,
@@ -171,7 +188,7 @@ export function ConnectionsPage() {
     <>
       <PageHeader
         title="进程连接与流量"
-        description="查看程序的连接目标，按需开启系统事件采集以统计上下行。"
+        description="流量监测需要管理员授权。"
         actions={
           <>
             <Button busy={action.busy} onClick={() => void load()}>
@@ -181,8 +198,9 @@ export function ConnectionsPage() {
             <Button
               variant="primary"
               disabled={active.job?.state === 'running'}
+              busy={monitor.busy}
               onClick={() =>
-                void action.run(async () => {
+                void monitor.run(async () => {
                   const result = await bridge.call<{ jobId: string }>('traffic.start');
                   active.setId(result.jobId);
                   return result;
@@ -195,11 +213,12 @@ export function ConnectionsPage() {
           </>
         }
       />
-      <ErrorNotice error={action.error} />
+      <ErrorNotice error={monitor.error || action.error} />
       <JobControl job={active.job} />
       <Card
         title="当前连接"
-        caption="进程流量是此进程所有连接的合计，不是单条连接的速率。"
+        className="connection-table"
+        caption={active.samples.length ? '上下行速率按进程合计。' : undefined}
         actions={
           <div className="inline-controls">
             <label className="check-label">
@@ -229,10 +248,20 @@ export function ConnectionsPage() {
       >
         <Table
           rows={rows}
+          empty={
+            action.busy
+              ? '正在读取…'
+              : action.error
+                ? '未能读取连接'
+                : query || protocol !== 'all'
+                  ? '没有符合条件的连接'
+                  : '未发现活动连接'
+          }
           columns={[
             {
               key: 'process',
               title: '进程',
+              className: 'table-name',
               render: (v, r) => (
                 <span className="process-name">
                   {text(v)}
@@ -240,29 +269,25 @@ export function ConnectionsPage() {
                 </span>
               ),
             },
-            { key: 'protocol', title: '协议' },
+            { key: 'protocol', title: '协议', className: 'table-token' },
             {
               key: 'localAddress',
               title: '本地端点',
-              render: (v, r) => (
-                <span className="mono">
-                  {text(v)}:{text(r.localPort)}
-                </span>
-              ),
+              className: 'mono table-token',
+              render: (v, r) => <span className="mono">{formatEndpoint(v, r.localPort)}</span>,
             },
             {
               key: 'remoteAddress',
               title: '远端端点',
+              className: 'mono table-token',
               render: (v, r) =>
                 v ? (
-                  <span className="mono">
-                    {text(v)}:{text(r.remotePort)}
-                  </span>
+                  <span className="mono">{formatEndpoint(v, r.remotePort)}</span>
                 ) : (
                   'UDP 表未提供'
                 ),
             },
-            { key: 'state', title: '状态' },
+            { key: 'state', title: '状态', className: 'table-token' },
             {
               key: 'downloadBps',
               title: '进程下载',
@@ -278,13 +303,11 @@ export function ConnectionsPage() {
       </Card>
       {active.samples.length > 0 && (
         <Notice>
-          流量来源：Windows ETW TCP/UDP。已丢失事件数{' '}
+          {isFixtureQa ? '流量来源：合成资料。' : '流量来源：Windows ETW TCP/UDP。'}已丢失事件数{' '}
           {text(row(active.samples.at(-1)).eventsLost, '0')}；事件丢失可能使统计偏低。
         </Notice>
       )}
-      <Notice>
-        连接列表可直接读取；实时进程流量需要按需管理员授权。UDP 的常规连接表只返回本地端点。
-      </Notice>
+      <Notice>Windows 的 UDP 连接表仅提供本地端点。</Notice>
     </>
   );
 }

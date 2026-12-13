@@ -203,3 +203,31 @@ test('preload and first paint use the current host theme instead of an old rende
   });
   assert.equal(document.documentElement.dataset.theme, 'light');
 });
+
+test('preload exposes fixture provenance without switching on empty-shell mode', async () => {
+  const preload = await fs.readFile(path.join(root, 'desktop/preload.cjs'), 'utf8');
+  for (const [bootstrap, expectedShell, expectedFixtures] of [
+    [{ uiQa: true, fixtureData: false }, true, false],
+    [{ uiQa: false, fixtureData: true }, false, true],
+    [{ uiQa: false, fixtureData: false }, false, false],
+  ]) {
+    let exposed;
+    const sent = [];
+    vm.runInNewContext(preload, {
+      process: { argv: [] },
+      require: () => ({
+        contextBridge: { exposeInMainWorld: (_name, value) => (exposed = value) },
+        ipcRenderer: {
+          sendSync: () => bootstrap,
+          on: () => {},
+          removeListener: () => {},
+          send: (channel) => sent.push(channel),
+        },
+      }),
+    });
+    assert.equal(exposed.uiQa, expectedShell);
+    assert.equal(exposed.fixtureData, expectedFixtures);
+    exposed.onEvent(() => {});
+    assert.deepEqual(sent, expectedFixtures ? ['toolbox:qa-ready'] : []);
+  }
+});

@@ -58,3 +58,4 @@ export const bridge: Bridge = {
 export const isPreview = preview;
 export const isDesktop = Boolean(window.networkToolbox);
 export const isUiQa = window.networkToolbox?.uiQa === true;
+export const isFixtureQa = window.networkToolbox?.fixtureData === true;

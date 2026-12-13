@@ -104,7 +104,12 @@ export function LineChart({
     </div>
   );
 }
-const colors = ['#a76a41', '#6788ac', '#8d76ad', '#a18a43', '#568c91', '#b47785'];
+export function channelInRange(n: WifiNetwork, min: number, max: number) {
+  if (n.width === null) return n.frequency >= min && n.frequency <= max;
+  const center = n.centerFrequency ?? n.frequency;
+  return center + n.width / 2 > min && center - n.width / 2 < max;
+}
+const colors = ['#b56a29', '#5185c0', '#8e74c5', '#a58a32', '#339887', '#bd6588'];
 export function ChannelChart({
   networks,
   min,
@@ -127,11 +132,18 @@ export function ChannelChart({
       height -
       bottom -
       ((Math.max(-100, Math.min(-20, rssi)) + 100) / 80) * (height - top - bottom);
-  const selected = networks.filter((n) => {
-    const c = n.centerFrequency ?? n.frequency,
-      w = n.width ?? 20;
-    return c + w / 2 >= min && c - w / 2 <= max;
-  });
+  const selected = networks.filter((n) => channelInRange(n, min, max));
+  const plotted = [...selected]
+    .sort((a, b) => Number(a.connected) - Number(b.connected))
+    .map((network, index) => ({
+      network,
+      color: network.connected ? 'var(--accent)' : colors[index % colors.length],
+    }));
+  const nameCounts = new Map<string, number>();
+  for (const { network } of plotted) {
+    const name = network.ssid || '隐藏网络';
+    nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+  }
   const firstTick = min > 5700 ? 5745 : min > 5400 ? 5500 : 5180;
   const ticks =
     min < 2500
@@ -180,66 +192,57 @@ export function ChannelChart({
           </g>
         ))}
         <g clipPath={`url(#clip-${min})`}>
-          {[...selected]
-            .sort((a, b) => Number(a.connected) - Number(b.connected))
-            .map((n, i) => {
-              const center = n.centerFrequency ?? n.frequency,
-                w = n.width ?? 20,
-                x1 = x(center - w / 2),
-                x2 = x(center + w / 2),
-                xm = x(center),
-                cy = y(n.rssi),
-                base = y(-100),
-                shoulder = (x2 - x1) * 0.16,
-                color = n.connected ? 'var(--accent)' : colors[i % colors.length];
-              return (
-                <g key={n.bssid}>
-                  <path
-                    d={
-                      n.width === null
-                        ? `M ${x(n.frequency)} ${base} L ${x(n.frequency)} ${cy}`
-                        : `M ${x1} ${base} Q ${x1 + shoulder * 0.4} ${cy} ${x1 + shoulder} ${cy} L ${x2 - shoulder} ${cy} Q ${x2 - shoulder * 0.4} ${cy} ${x2} ${base} Z`
-                    }
-                    fill={n.width === null ? 'none' : color}
-                    fillOpacity={n.connected ? 0.16 : 0.07}
-                    stroke={color}
-                    strokeWidth={n.connected ? 2.4 : 1.2}
-                    strokeDasharray={n.width === null ? '5 4' : undefined}
-                  >
-                    <title>
-                      {n.ssid || '隐藏网络'} · 信道 {n.channel} · {n.width ?? '未知'} MHz · {n.rssi}{' '}
-                      dBm{n.connected ? ' · 当前连接' : ''}
-                    </title>
-                  </path>
-                  {(n.connected ||
-                    (n.rssi > -64 &&
-                      n.ssid.length > 0 &&
-                      n.ssid !== networks.find((ap) => ap.connected)?.ssid)) && (
-                    <text
-                      x={xm}
-                      y={cy - 8}
-                      textAnchor="middle"
-                      className={`network-label ${n.connected ? 'current' : ''}`}
-                    >
-                      {n.ssid || '隐藏网络'}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
+          {plotted.map(({ network: n, color }) => {
+            const center = n.centerFrequency ?? n.frequency,
+              w = n.width ?? 20,
+              x1 = x(center - w / 2),
+              x2 = x(center + w / 2),
+              cy = y(n.rssi),
+              base = y(-100),
+              shoulder = (x2 - x1) * 0.16;
+            return (
+              <g key={n.bssid}>
+                <path
+                  d={
+                    n.width === null
+                      ? `M ${x(n.frequency)} ${base} L ${x(n.frequency)} ${cy}`
+                      : `M ${x1} ${base} Q ${x1 + shoulder * 0.4} ${cy} ${x1 + shoulder} ${cy} L ${x2 - shoulder} ${cy} Q ${x2 - shoulder * 0.4} ${cy} ${x2} ${base} Z`
+                  }
+                  fill={n.width === null ? 'none' : color}
+                  fillOpacity={n.connected ? 0.16 : 0.07}
+                  stroke={color}
+                  strokeWidth={n.connected ? 2.4 : 1.2}
+                  strokeDasharray={n.width === null ? '5 4' : undefined}
+                >
+                  <title>
+                    {n.ssid || '隐藏网络'} · 信道 {n.channel} · {n.width ?? '未知'} MHz · {n.rssi}{' '}
+                    dBm{n.connected ? ' · 当前连接' : ''}
+                  </title>
+                </path>
+              </g>
+            );
+          })}
         </g>
       </svg>
-      <div className="chart-legend">
-        <span>
-          <i style={{ background: 'var(--accent)' }} />
-          当前连接
-        </span>
-        <span>
-          <i style={{ background: '#8e9d96' }} />
-          附近接入点
-        </span>
-        <span className="legend-note">频宽示意，非频谱仪测量</span>
-      </div>
+      {plotted.length > 0 && (
+        <ul className="channel-networks" aria-label={`${title} 热点`} tabIndex={0}>
+          {plotted.map(({ network: n, color }) => {
+            const name = n.ssid || '隐藏网络';
+            return (
+              <li key={n.bssid}>
+                <i aria-hidden="true" style={{ background: color }} />
+                <span>
+                  {name}
+                  <small>
+                    信道 {n.channel} · {n.rssi} dBm{n.connected ? ' · 当前' : ''}
+                    {(nameCounts.get(name) ?? 0) > 1 ? ` · ${n.bssid}` : ''}
+                  </small>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

@@ -4,8 +4,11 @@ import App from './App';
 import { AppProvider } from './shared/context';
 import './styles.css';
 import { installInputModality } from './shared/input-modality';
+import { trackMaintenanceDrafts } from './shared/maintenance';
 const disposeInputModality = installInputModality();
 import.meta.hot?.dispose(disposeInputModality);
+const disposeDrafts = trackMaintenanceDrafts(document);
+import.meta.hot?.dispose(disposeDrafts);
 class Boundary extends Component<{ children: ReactNode }, { error: string }> {
   state = { error: '' };
   static getDerivedStateFromError(error: Error) {

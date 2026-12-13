@@ -8,6 +8,15 @@ import {
   type ReactNode,
 } from 'react';
 import { bridge, isUiQa, isDesktop } from './bridge';
+import { activeFormDraft } from './maintenance';
+import {
+  counterSample,
+  transferRate,
+  mergeInitialJobs,
+  validOverview,
+  validScan,
+  type Counters,
+} from './telemetry';
 import { row, text, type Overview, type WifiScan, type Job } from './models';
 import { readTheme, savePreference, type Theme, type CloseBehavior } from './preferences';
 interface AppState {
@@ -50,72 +59,76 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [closeBehavior, setCloseBehaviorState] = useState<CloseBehavior | null>(null);
   const selected = useRef(adapterId);
   selected.current = adapterId;
-  const previous = useRef<{ id: string; time: number; down: number; up: number } | null>(null);
+  const previous = useRef<Counters | null>(null);
+  const reading = useRef<Promise<void> | null>(null);
+  const scanningNow = useRef<Promise<void> | null>(null);
+  const wifiGeneration = useRef(0);
   const mounted = useRef(true);
   useEffect(() => {
-    previous.current = null;
+    if (previous.current?.id !== adapterId) previous.current = null;
     setRates([]);
   }, [adapterId]);
   const notify = useCallback((message: string) => setToast(message), []);
-  const refresh = useCallback(async () => {
-    try {
-      const next = await bridge.call<Overview>('overview');
-      if (!mounted.current) return;
-      setOverview(next);
-      setOverviewError('');
-      const adapter =
-        next.adapters.find((a) => a.id === selected.current) ??
-        next.adapters.find((a) => a.status === 'Up' && a.gateways.length > 0) ??
-        next.adapters[0];
-      if (adapter) {
-        if (selected.current !== adapter.id) setAdapterId(adapter.id);
-        const now = Date.now(),
-          last = previous.current;
-        if (
-          last &&
-          last.id === adapter.id &&
-          adapter.receivedBytes !== null &&
-          adapter.sentBytes !== null
-        ) {
-          const elapsed = (now - last.time) / 1000;
-          if (elapsed > 0)
-            setRates((v) =>
-              [
-                ...v,
-                {
-                  time: now,
-                  down: Math.max(0, (adapter.receivedBytes! - last.down) / elapsed),
-                  up: Math.max(0, (adapter.sentBytes! - last.up) / elapsed),
-                },
-              ].slice(-90),
-            );
+  const refresh = useCallback(() => {
+    if (reading.current) return reading.current;
+    const task = (async () => {
+      try {
+        const next = await bridge.call<Overview>('overview');
+        if (!mounted.current) return;
+        if (!validOverview(next)) throw new Error('本机网络数据不完整，请重新读取。');
+        setOverview(next);
+        setOverviewError('');
+        const adapter =
+          next.adapters.find((a) => a.id === selected.current) ??
+          next.adapters.find((a) => a.status === 'Up' && a.gateways.length > 0) ??
+          next.adapters[0];
+        if (adapter) {
+          if (selected.current !== adapter.id) setAdapterId(adapter.id);
+          const sample = counterSample(adapter, Date.now());
+          const rate = transferRate(previous.current, sample);
+          setRates((history) => (rate ? [...history, rate].slice(-90) : []));
+          previous.current = sample;
+        } else {
+          setAdapterId('');
+          setRates([]);
+          previous.current = null;
         }
-        previous.current = {
-          id: adapter.id,
-          time: now,
-          down: adapter.receivedBytes ?? 0,
-          up: adapter.sentBytes ?? 0,
-        };
-      } else {
-        setAdapterId('');
+      } catch (e) {
+        if (!mounted.current) return;
+        setOverviewError(e instanceof Error ? e.message : '读取本机网络失败');
+        setRates([]);
         previous.current = null;
       }
-    } catch (e) {
-      if (mounted.current) setOverviewError(e instanceof Error ? e.message : '读取本机网络失败');
-    }
+    })();
+    reading.current = task;
+    return task.finally(() => {
+      if (reading.current === task) reading.current = null;
+    });
   }, []);
-  const scan = useCallback(async () => {
+  const scan = useCallback(() => {
+    if (scanningNow.current) return scanningNow.current;
+    const generation = ++wifiGeneration.current;
     setScanning(true);
     setError('');
-    try {
-      const result = await bridge.call<WifiScan>('wifi.scan', { refresh: true });
-      setWifi(result);
-      notify('无线扫描已更新');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '扫描失败');
-    } finally {
-      setScanning(false);
-    }
+    const task = (async () => {
+      try {
+        const result = await bridge.call<WifiScan>('wifi.scan', { refresh: true });
+        if (!validScan(result)) throw new Error('无线扫描数据不完整。');
+        if (mounted.current && generation === wifiGeneration.current) {
+          setWifi(result);
+          notify(result.refreshed ? '无线扫描已更新' : '已读取无线缓存');
+        }
+      } catch (e) {
+        if (mounted.current && generation === wifiGeneration.current)
+          setError(e instanceof Error ? e.message : '扫描失败');
+      } finally {
+        if (mounted.current && generation === wifiGeneration.current) setScanning(false);
+      }
+    })();
+    scanningNow.current = task;
+    return task.finally(() => {
+      if (scanningNow.current === task) scanningNow.current = null;
+    });
   }, [notify]);
   useEffect(() => {
     mounted.current = true;
@@ -123,16 +136,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return () => {
         mounted.current = false;
       };
-    void refresh();
-    void bridge
-      .call<Job[]>('jobs.list')
-      .then(setJobs)
-      .catch(() => {});
-    void bridge
-      .call<WifiScan>('wifi.scan', { refresh: false })
-      .then(setWifi)
-      .catch(() => {});
-    const timer = setInterval(() => void refresh(), 3000);
+    let active = true;
     const off = bridge.onEvent((event) => {
       if (event.name === 'job') {
         const job = event.data as Job;
@@ -152,8 +156,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } else if (event.name === 'navigate') setPage(text(row(event.data).page, 'tasks'));
       else if (event.name === 'offline') setError('本机服务已关闭，请重新启动应用');
     });
+    void refresh();
+    void bridge
+      .call<Job[]>('jobs.list')
+      .then((items) => {
+        if (active && Array.isArray(items)) setJobs((current) => mergeInitialJobs(current, items));
+      })
+      .catch((error: unknown) => {
+        if (active) setError(error instanceof Error ? error.message : '任务列表读取失败');
+      });
+    const wifiTicket = ++wifiGeneration.current;
+    void bridge
+      .call<WifiScan>('wifi.scan', { refresh: false })
+      .then((result) => {
+        if (active && wifiGeneration.current === wifiTicket && validScan(result)) setWifi(result);
+      })
+      .catch(() => {
+        /* The overview reports missing adapter permissions. A cache is optional. */
+      });
+    const sample = () => {
+      if (document.hidden) {
+        previous.current = null;
+        return;
+      }
+      void refresh();
+    };
+    document.addEventListener('visibilitychange', sample);
+    const timer = setInterval(sample, 3000);
     return () => {
+      active = false;
       mounted.current = false;
+      document.removeEventListener('visibilitychange', sample);
       clearInterval(timer);
       off();
     };
@@ -260,19 +293,34 @@ export function useAction() {
     [error, setError] = useState(''),
     [data, setData] = useState<unknown>(null);
   const { notify } = useApp();
+  const sequence = useRef(0);
+  const running = useRef(0);
+  useEffect(
+    () => () => {
+      sequence.current++;
+    },
+    [],
+  );
   async function run<T>(action: () => Promise<T>, success?: string): Promise<T | undefined> {
+    const ticket = ++sequence.current;
+    running.current++;
+    const restoreDraft = activeFormDraft();
     setBusy(true);
     setError('');
     try {
       const value = await action();
+      if (ticket !== sequence.current) return undefined;
       setData(value);
       if (success) notify(success);
       return value;
     } catch (e) {
+      if (ticket !== sequence.current) return undefined;
+      restoreDraft();
       setError(e instanceof Error ? e.message : '操作未完成');
       return undefined;
     } finally {
-      setBusy(false);
+      running.current--;
+      if (!running.current) setBusy(false);
     }
   }
   return { busy, error, data, setData, run };

@@ -50,6 +50,17 @@ const METHODS = new Set([
   'history.snapshot',
   'export',
 ]);
+const exclusiveActions = new Map([
+  ['config.apply', 'configuration'],
+  ['config.restore', 'configuration'],
+  ['router.apply', 'router'],
+  ['router.connect', 'router'],
+  ['router.disconnect', 'router'],
+  ['capture.start', 'capture'],
+  ['capture.stop', 'capture'],
+  ['dns.flush', 'dns'],
+]);
+
 class NativeClient extends EventEmitter {
   constructor({ root, dataDirectory, packaged = false }) {
     super();
@@ -89,13 +100,17 @@ class NativeClient extends EventEmitter {
     });
     this.child.stderr.on('data', () => {});
     const fail = () => {
+      if (this.offlineError) return;
+      this.offlineError = new Error('本机服务已关闭，请重新打开应用。');
       for (const task of this.pending.values()) {
         clearTimeout(task.timer);
-        task.reject(new Error('本机服务已关闭，请重新打开应用。'));
+        task.reject(this.offlineError);
       }
       this.pending.clear();
       this.emit('offline');
     };
+    this.fail = fail;
+    this.child.stdin.on('error', fail);
     this.child.on('exit', fail);
     this.child.on('error', fail);
   }
@@ -104,7 +119,14 @@ class NativeClient extends EventEmitter {
     if (!METHODS.has(method)) return Promise.reject(new Error('不受支持的操作'));
     if (!params || typeof params !== 'object' || Array.isArray(params))
       return Promise.reject(new Error('参数格式不正确'));
-    if (!this.child.stdin.writable) return Promise.reject(new Error('本机服务不可用'));
+    const target = exclusiveActions.get(method);
+    if (
+      target &&
+      [...this.pending.values()].some((task) => exclusiveActions.get(task.method) === target)
+    )
+      return Promise.reject(new Error('该操作仍在处理中，请等待结果。'));
+    if (!this.child.stdin.writable) this.fail();
+    if (this.offlineError) return Promise.reject(this.offlineError);
     const id = randomUUID();
     const json = JSON.stringify({ id, method, params });
     if (json.length > 1_000_000) return Promise.reject(new Error('请求过大'));
@@ -116,28 +138,65 @@ class NativeClient extends EventEmitter {
         },
         method.startsWith('config.') || method === 'capture.stop' ? 150_000 : 75_000,
       );
-      this.pending.set(id, { resolve, reject, timer });
-      this.child.stdin.write(json + '\n');
+      this.pending.set(id, { resolve, reject, timer, method });
+      try {
+        this.child.stdin.write(json + '\n', (error) => {
+          if (error) this.fail();
+        });
+      } catch {
+        this.fail();
+      }
     });
+  }
+  isStopped() {
+    return (
+      this.child.exitCode !== null ||
+      this.child.signalCode !== null ||
+      (Boolean(this.offlineError) && this.child.pid === undefined)
+    );
   }
   close() {
     if (this.closing) return this.closing;
-    this.closing = new Promise((resolve, reject) => {
-      if (this.child.exitCode !== null || this.child.signalCode !== null) return resolve();
-      const timer = setTimeout(() => {
-        reject(new Error('本机服务尚未完成退出，请等待任务结束后重试。'));
-        this.closing = null;
-      }, 15_000);
-      this.child.once('exit', (code) => {
+    const closing = new Promise((resolve, reject) => {
+      if (this.isStopped()) return resolve();
+      const cleanup = () => {
         clearTimeout(timer);
+        this.off('offline', onOffline);
+        this.child.off('exit', onExit);
+        this.child.off('error', onError);
+      };
+      const onOffline = () => {
+        if (this.isStopped()) return;
+        cleanup();
+        reject(this.offlineError);
+      };
+      const onExit = (code) => {
+        cleanup();
         if (code === 0) resolve();
         else reject(new Error('本机服务退出异常，请重新打开应用检查任务与捕获状态。'));
-      });
-      this.child.once('error', (error) => {
-        clearTimeout(timer);
+      };
+      const onError = (error) => {
+        cleanup();
         reject(error);
-      });
-      this.child.stdin.end();
+      };
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error('本机服务尚未完成退出，请等待任务结束后重试。'));
+      }, 15_000);
+      this.on('offline', onOffline);
+      this.child.once('exit', onExit);
+      this.child.prependOnceListener('error', onError);
+      try {
+        this.child.stdin.end();
+      } catch (error) {
+        cleanup();
+        this.fail();
+        reject(error);
+      }
+    });
+    this.closing = closing.catch((error) => {
+      this.closing = null;
+      throw error;
     });
     return this.closing;
   }

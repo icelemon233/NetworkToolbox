@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { RefreshCw, Router, Radio, Search } from 'lucide-react';
-import { bridge } from '../shared/bridge';
+import { bridge, isFixtureQa } from '../shared/bridge';
 import { useApp, useAction, useJob } from '../shared/context';
 import { row, list, number, text, date } from '../shared/models';
 import {
@@ -18,23 +18,35 @@ import {
   Badge,
   JobControl,
 } from '../shared/ui';
-import { ChannelChart, LineChart } from '../shared/charts';
+import { ChannelChart, LineChart, channelInRange } from '../shared/charts';
 export function WifiPage() {
   const app = useApp(),
     action = useAction(),
     monitor = useJob('wifi');
-  const [band, setBand] = useState('5 GHz'),
+  const [chosenBand, setBand] = useState(''),
     [query, setQuery] = useState(''),
     [sort, setSort] = useState('signal');
   const scan = app.wifi;
+  const bands = ['2.4 GHz', '5 GHz', '6 GHz'];
+  const initialBand = scan?.networks.find((n) => n.connected)?.band ?? scan?.networks[0]?.band;
+  const band = chosenBand || (initialBand && bands.includes(initialBand) ? initialBand : '5 GHz');
+  const bandNetworks = scan?.networks.filter((n) => n.band === band) ?? [];
   const networks = useMemo(() => {
     const values = (scan?.networks ?? []).filter(
-      (n) => n.band === band && `${n.ssid} ${n.bssid}`.toLowerCase().includes(query.toLowerCase()),
+      (n) =>
+        n.band === band &&
+        `${n.ssid} ${n.bssid}`.toLowerCase().includes(query.trim().toLowerCase()),
     );
     return [...values].sort((a, b) =>
       sort === 'channel' ? a.channel - b.channel : b.rssi - a.rssi,
     );
   }, [scan, band, query, sort]);
+  const noMatches = query.trim() !== '' && bandNetworks.length > 0 && !networks.length;
+  const ranges = [
+    { min: 5170, max: 5330, title: '5 GHz · 36–64' },
+    { min: 5490, max: 5730, title: '5 GHz · 100–144' },
+    { min: 5735, max: 5835, title: '5 GHz · 149–165' },
+  ].filter((range) => networks.some((n) => channelInRange(n, range.min, range.max)));
   const own = scan?.networks.find((n) => n.connected);
   const best = scan?.candidates[0];
   const monitored = monitor.samples.map((s) => {
@@ -47,7 +59,11 @@ export function WifiPage() {
     <>
       <PageHeader
         title="无线信道分析"
-        description="把信号强度、广播频宽和邻近网络放到同一张图上。"
+        description={
+          scan
+            ? `${isFixtureQa ? '合成资料' : scan.refreshed ? '最近扫描' : 'Windows 缓存'} · ${date(scan.timestamp)} · ${scan.visibleNetworkCount} 个可见网络`
+            : undefined
+        }
         actions={
           <>
             <Button
@@ -73,44 +89,47 @@ export function WifiPage() {
           </>
         }
       />
-      <div className="metrics-grid">
-        <Metric
-          label="当前信道"
-          value={own?.channel ?? '—'}
-          detail={own?.band ?? '等待无线数据'}
-          accent
-        />
-        <Metric label="广播频宽" value={own?.width ?? '—'} unit="MHz" detail="来自接入点广播信息" />
-        <Metric
-          label="当前信号"
-          value={own?.rssi ?? '—'}
-          unit="dBm"
-          detail={own?.ssid ?? '尚未识别当前接入点'}
-        />
-        <Metric
-          label="接入点报告占用"
-          value={own?.utilization ?? '—'}
-          unit="%"
-          detail={
-            own?.stations !== null && own?.stations !== undefined
-              ? `${own.stations} 个连接终端`
-              : '未报告的数据保持未知'
-          }
-        />
-      </div>
+      {own && (
+        <div className="metrics-grid wifi-readings">
+          <Metric
+            label="当前信道"
+            value={own?.channel ?? '—'}
+            detail={own?.band ?? '等待无线数据'}
+            accent
+          />
+          <Metric
+            label="广播频宽"
+            value={own?.width ?? '—'}
+            unit="MHz"
+            detail={own.width === null ? '未报告' : undefined}
+          />
+          <Metric
+            label="当前信号"
+            value={own?.rssi ?? '—'}
+            unit="dBm"
+            detail={own.ssid || '隐藏网络'}
+          />
+          <Metric
+            label="接入点报告占用"
+            value={own?.utilization ?? '—'}
+            unit="%"
+            detail={
+              own?.stations !== null && own?.stations !== undefined
+                ? `${own.stations} 个连接终端`
+                : undefined
+            }
+          />
+        </div>
+      )}
       <Card
         className="wifi-chart-card"
         title="信道与频宽分布"
-        caption={
-          scan
-            ? `${scan.refreshed ? '最近扫描' : 'Windows 缓存'} · ${date(scan.timestamp)} · ${scan.visibleNetworkCount} 个可见网络`
-            : '点击刷新扫描获取附近网络'
-        }
+        caption={networks.length ? '频宽示意，未报告频宽时仅标注位置。' : undefined}
         actions={
           <Tabs
             label="无线频段"
             panelId="wifi-panel"
-            items={['2.4 GHz', '5 GHz', '6 GHz'].map((v) => ({ id: v, label: v }))}
+            items={bands.map((v) => ({ id: v, label: v }))}
             value={band}
             onChange={setBand}
           />
@@ -119,32 +138,44 @@ export function WifiPage() {
         <div role="tabpanel" id="wifi-panel" aria-labelledby={tabLabelId('wifi-panel', band)}>
           {!networks.length ? (
             <Empty
-              title={band === '6 GHz' ? '未扫描到 6 GHz 网络' : '此频段暂无扫描记录'}
+              title={
+                noMatches
+                  ? '没有匹配的接入点'
+                  : app.scanning
+                    ? '正在读取无线数据'
+                    : !scan
+                      ? '暂未读取无线数据'
+                      : `暂无 ${band} 记录`
+              }
               description={
-                band === '6 GHz'
-                  ? '需要网卡、驱动、地区和接入点共同支持；无记录不代表附近不存在。'
-                  : '点击“刷新扫描”，并确认 Windows 位置权限已允许。'
+                noMatches
+                  ? '请更换网络名称或 BSSID。'
+                  : app.overview?.wifiError ||
+                    (scan?.notes ?? []).join(' ') ||
+                    (band === '6 GHz' ? '可见范围受网卡、驱动和地区支持情况影响。' : '')
+              }
+              action={
+                noMatches ? <Button onClick={() => setQuery('')}>清除筛选</Button> : undefined
               }
             />
           ) : band === '2.4 GHz' ? (
             <ChannelChart networks={networks} min={2400} max={2490} title="2.4 GHz · 信道 1–13" />
           ) : band === '5 GHz' ? (
             <div className="spectrum-groups">
-              <ChannelChart networks={networks} min={5170} max={5330} title="5 GHz · 36–64" />
-              {networks.some((n) => n.channel >= 100 && n.channel <= 144) && (
-                <ChannelChart networks={networks} min={5490} max={5730} title="5 GHz · 100–144" />
-              )}
-              <ChannelChart networks={networks} min={5735} max={5835} title="5 GHz · 149–165" />
+              {ranges.map((range) => (
+                <ChannelChart key={range.min} networks={networks} {...range} />
+              ))}
+              {!ranges.length && <Notice>当前频率不在图表范围内，请查看下方记录。</Notice>}
             </div>
           ) : (
             <Notice>
-              已读取到 6 GHz
-              热点。当前版本保留热点表中的实测频率；缺少可解析广播频宽时不绘制假定范围。
+              已读取到 6 GHz 热点。当前版本保留热点表中的
+              {isFixtureQa ? '示例频率' : '实测频率'}；缺少可解析广播频宽时不绘制假定范围。
             </Notice>
           )}
         </div>
       </Card>
-      {scan?.refreshed && best && band === '5 GHz' && (
+      {scan?.refreshed && !query.trim() && best && band === '5 GHz' && (
         <div className="recommendation">
           <span className="recommendation-icon">
             <Radio size={21} />
@@ -166,81 +197,86 @@ export function WifiPage() {
           </Button>
         </div>
       )}
-      <Card
-        title="附近接入点"
-        actions={
-          <div className="inline-controls">
-            <label className="search-input">
-              <Search size={14} />
-              <input
-                aria-label="筛选无线网络"
-                placeholder="名称或 BSSID"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-            <Select
-              aria-label="无线网络排序"
-              value={sort}
-              onValueChange={(selectedValue) => setSort(selectedValue)}
-            >
-              <option value="signal">按信号强度</option>
-              <option value="channel">按信道</option>
-            </Select>
-          </div>
-        }
-      >
-        <Table
-          rows={networks as unknown[]}
-          rowKey="bssid"
-          columns={[
-            {
-              title: '网络名称',
-              key: 'ssid',
-              render: (v, r) => (
-                <span className="network-name">
-                  {text(v, '隐藏网络')}
-                  {r.connected === true && <Badge tone="good">当前</Badge>}
-                </span>
-              ),
-            },
-            { title: '信道', key: 'channel' },
-            {
-              title: '频宽',
-              key: 'width',
-              render: (v) => (v === null ? '未知' : `${text(v)} MHz`),
-            },
-            {
-              title: '信号',
-              key: 'rssi',
-              render: (v) => (
-                <span className="signal-value">
-                  <i
-                    style={{ width: `${Math.max(5, Math.min(100, (number(v) + 100) * 1.25))}%` }}
-                  />
-                  {text(v)} dBm
-                </span>
-              ),
-            },
-            {
-              title: 'AP 占用',
-              key: 'utilization',
-              render: (v) => (v === null ? '未报告' : `${text(v)}%`),
-            },
-            {
-              title: '协议 / 安全',
-              key: 'protocol',
-              render: (v, r) => (
-                <span>
-                  {text(v)}
-                  <small className="cell-sub">{text(r.security)}</small>
-                </span>
-              ),
-            },
-            { title: 'BSSID', key: 'bssid', className: 'mono' },
-          ]}
-        />
-      </Card>
+      {(bandNetworks.length > 0 || !!query) && (
+        <Card
+          className="wifi-table"
+          title={`附近接入点 · ${networks.length}`}
+          actions={
+            <div className="inline-controls">
+              <label className="search-input">
+                <Search size={14} />
+                <input
+                  aria-label="筛选无线网络"
+                  placeholder="名称或 BSSID"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </label>
+              <Select
+                aria-label="无线网络排序"
+                value={sort}
+                onValueChange={(selectedValue) => setSort(selectedValue)}
+              >
+                <option value="signal">按信号强度</option>
+                <option value="channel">按信道</option>
+              </Select>
+            </div>
+          }
+        >
+          <Table
+            rows={networks as unknown[]}
+            rowKey="bssid"
+            columns={[
+              {
+                title: '网络名称',
+                key: 'ssid',
+                className: 'table-name',
+                render: (v, r) => (
+                  <span className="network-name">
+                    {text(v, '隐藏网络')}
+                    {r.connected === true && <Badge tone="good">当前</Badge>}
+                  </span>
+                ),
+              },
+              { title: '信道', key: 'channel' },
+              {
+                title: '频宽',
+                key: 'width',
+                className: 'table-unit',
+                render: (v) => (v == null ? '未知' : `${text(v)} MHz`),
+              },
+              {
+                title: '信号',
+                key: 'rssi',
+                render: (v) => (
+                  <span className="signal-value">
+                    <i
+                      style={{ width: `${Math.max(5, Math.min(100, (number(v) + 100) * 1.25))}%` }}
+                    />
+                    {text(v)} dBm
+                  </span>
+                ),
+              },
+              {
+                title: 'AP 占用',
+                key: 'utilization',
+                render: (v) => (v === null ? '未报告' : `${text(v)}%`),
+              },
+              {
+                title: '协议 / 安全',
+                key: 'protocol',
+                render: (v, r) => (
+                  <span>
+                    <span className="table-token-value">{text(v)}</span>
+                    <small className="cell-sub">{text(r.security)}</small>
+                  </span>
+                ),
+              },
+              { title: 'BSSID', key: 'bssid', className: 'mono table-token' },
+            ]}
+          />
+        </Card>
+      )}
       {monitor.job && (
         <Card title="当前连接的信号变化" caption="每 15 秒采样；延迟测试期间暂停主动扫描。">
           <JobControl job={monitor.job} />
@@ -252,10 +288,7 @@ export function WifiPage() {
           />
         </Card>
       )}
-      <Notice>
-        这是网卡当前位置的扫描视角。多个 BSSID
-        可能来自同一设备；图形表示广播频宽，不是频谱仪测得的噪声或干扰功率。
-      </Notice>
+      <Notice>多个 BSSID 可能来自同一设备。信道重叠只表示潜在干扰，不代表实测噪声。</Notice>
       <ErrorNotice error={action.error} />
     </>
   );

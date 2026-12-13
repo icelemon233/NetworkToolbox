@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   RotateCcw,
 } from 'lucide-react';
-import { bridge } from '../shared/bridge';
+import { bridge, isFixtureQa } from '../shared/bridge';
 import { useApp, useAction } from '../shared/context';
 import { row, list, text, number } from '../shared/models';
 import {
@@ -322,7 +322,7 @@ function RadioSettings({
   return (
     <Card
       title={text(radio.band)}
-      caption={`当前实际信道 ${text(radio.actualChannel)} · ${radio.enabled ? '已启用' : '已关闭'}`}
+      caption={`${isFixtureQa ? '合成信道' : '当前实际信道'} ${text(radio.actualChannel)} · ${radio.enabled ? '已启用' : '已关闭'}`}
     >
       <form
         className="stack-form"
@@ -408,17 +408,29 @@ function DeviceSettings({ data, busy, prepare }: SettingProps) {
             {
               key: 'name',
               title: '设备名称',
+              className: 'table-name',
               render: (v, r) => text(v, text(r.oname, '未命名设备')),
             },
             {
               key: 'ip',
               title: 'IP 地址',
+              className: 'mono',
               render: (v) =>
-                list(v)
-                  .map((x) => text(row(x).ip))
-                  .join('、'),
+                list(v).map((item, index) => {
+                  const address = text(row(item).ip);
+                  return (
+                    <span key={`${address}-${index}`}>
+                      {index > 0 && (
+                        <>
+                          、<wbr />
+                        </>
+                      )}
+                      <span className="table-token-value">{address}</span>
+                    </span>
+                  );
+                }),
             },
-            { key: 'mac', title: 'MAC 地址', className: 'mono' },
+            { key: 'mac', title: 'MAC 地址', className: 'mono table-token' },
             {
               key: 'authority',
               title: '上网权限',
@@ -618,9 +630,9 @@ function BindingSettings({ data, busy, prepare }: SettingProps) {
         <Table
           rows={list(row(data).list)}
           columns={[
-            { key: 'name', title: '设备名称' },
-            { key: 'ip', title: 'IP 地址', className: 'mono' },
-            { key: 'mac', title: 'MAC 地址', className: 'mono' },
+            { key: 'name', title: '设备名称', className: 'table-name' },
+            { key: 'ip', title: 'IP 地址', className: 'mono table-token' },
+            { key: 'mac', title: 'MAC 地址', className: 'mono table-token' },
             {
               key: 'mac',
               title: '操作',
@@ -674,15 +686,16 @@ function ForwardSettings({ data, busy, prepare }: SettingProps) {
         <Table
           rows={list(row(data).list)}
           columns={[
-            { key: 'name', title: '名称' },
+            { key: 'name', title: '名称', className: 'table-name' },
             {
               key: 'proto',
               title: '协议',
+              className: 'table-token',
               render: (v) => ({ 1: 'TCP', 2: 'UDP', 3: 'TCP + UDP' })[number(v) as 1] ?? text(v),
             },
-            { key: 'srcport', title: '外部端口' },
-            { key: 'destip', title: '内部地址', className: 'mono' },
-            { key: 'destport', title: '内部端口' },
+            { key: 'srcport', title: '外部端口', className: 'table-token' },
+            { key: 'destip', title: '内部地址', className: 'mono table-token' },
+            { key: 'destport', title: '内部端口', className: 'table-token' },
             {
               key: 'srcport',
               title: '操作',

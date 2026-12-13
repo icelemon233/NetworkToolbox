@@ -1,18 +1,18 @@
 {
   "productName": "NetworkToolbox",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "developer": "Cinna",
   "windowTheme": {
     "height": 44,
     "light": {
-      "background": "#fffcf6",
-      "titlebar": "#f4f4f0",
-      "text": "#46332a"
+      "background": "#f6f9fd",
+      "titlebar": "#edf3fa",
+      "text": "#162c45"
     },
     "dark": {
-      "background": "#1b1d20",
-      "titlebar": "#16181b",
-      "text": "#f2efea"
+      "background": "#101926",
+      "titlebar": "#0d1521",
+      "text": "#eaf2ff"
     }
   }
 }

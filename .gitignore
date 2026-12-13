@@ -17,3 +17,5 @@ desktop/installer-files.nsh
 *.etl
 *.pcap
 *.pcapng
+.packaging/
+installers/

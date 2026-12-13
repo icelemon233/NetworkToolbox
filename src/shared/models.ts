@@ -78,6 +78,7 @@ export interface WindowPreferences {
 }
 export interface Bridge {
   readonly uiQa?: boolean;
+  readonly fixtureData?: boolean;
   readonly initialTheme?: WindowPreferences['theme'];
   readonly nativeTheme?: 'light' | 'dark';
   call<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T>;
@@ -111,6 +112,11 @@ export function text(value: unknown, fallback = '—'): string {
     : typeof value === 'object'
       ? JSON.stringify(value)
       : String(value);
+}
+export function formatEndpoint(address: unknown, port: unknown): string {
+  const host = text(address);
+  const displayHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+  return `${displayHost}:${text(port)}`;
 }
 export function number(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;

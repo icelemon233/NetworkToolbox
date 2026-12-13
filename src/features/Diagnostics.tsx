@@ -72,7 +72,7 @@ function PingTool() {
   const summary = row(active.job?.result);
   return (
     <>
-      <Card title="开始一次连续检测" caption="可先检测默认网关，再用相同参数检测外网目标。">
+      <Card title="连续检测" className="ping-form">
         <form
           className="toolbar"
           onSubmit={(e) => {
@@ -129,37 +129,49 @@ function PingTool() {
         <ErrorNotice error={action.error} />
       </Card>
       <JobControl job={active.job} />
-      <div className="metrics-grid">
-        <Metric
-          label="平均延迟"
-          value={
-            delays.length ? (delays.reduce((a, b) => a + b, 0) / delays.length).toFixed(1) : '—'
-          }
-          unit="ms"
-          accent
-        />
-        <Metric label="最高延迟" value={delays.length ? Math.max(...delays) : '—'} unit="ms" />
-        <Metric
-          label="丢包率"
-          value={samples.length ? ((lost * 100) / samples.length).toFixed(1) : '—'}
-          unit="%"
-          detail={`${samples.length} 个已完成样本`}
-        />
-        <Metric
-          label="相邻样本抖动"
-          value={
-            typeof summary.jitterMs === 'number'
-              ? summary.jitterMs.toFixed(1)
-              : delays.length > 1
-                ? (
-                    delays.slice(1).reduce((s, v, i) => s + Math.abs(v - delays[i]!), 0) /
-                    (delays.length - 1)
-                  ).toFixed(1)
-                : '—'
-          }
-          unit="ms"
-        />
-      </div>
+      {(active.job || samples.length > 0) && (
+        <div className="metrics-grid">
+          <Metric
+            label="平均延迟"
+            value={
+              delays.length
+                ? (delays.reduce((a, b) => a + b, 0) / delays.length).toFixed(1)
+                : text(summary.avgMs)
+            }
+            unit="ms"
+            accent
+          />
+          <Metric
+            label="最高延迟"
+            value={delays.length ? Math.max(...delays) : text(summary.maxMs)}
+            unit="ms"
+          />
+          <Metric
+            label="丢包率"
+            value={
+              samples.length
+                ? ((lost * 100) / samples.length).toFixed(1)
+                : text(summary.lossPercent)
+            }
+            unit="%"
+            detail={samples.length ? `${samples.length} 个已完成样本` : undefined}
+          />
+          <Metric
+            label="相邻样本抖动"
+            value={
+              typeof summary.jitterMs === 'number'
+                ? summary.jitterMs.toFixed(1)
+                : delays.length > 1
+                  ? (
+                      delays.slice(1).reduce((s, v, i) => s + Math.abs(v - delays[i]!), 0) /
+                      (delays.length - 1)
+                    ).toFixed(1)
+                  : '—'
+            }
+            unit="ms"
+          />
+        </div>
+      )}
       <Card title="往返延迟时间线" caption="中断处代表未收到成功响应；运行中的任务可在托盘继续。">
         {samples.length ? (
           <LineChart
@@ -174,7 +186,16 @@ function PingTool() {
             ]}
           />
         ) : (
-          <Empty title="等待第一组样本" description="检测由你手动启动，不会自动探测外网。" />
+          <Empty
+            title={
+              active.job
+                ? active.job.state === 'running'
+                  ? '等待第一组样本'
+                  : '没有逐次延迟样本'
+                : '尚未开始检测'
+            }
+            description={active.job ? '' : '仅在你点击开始后检测。'}
+          />
         )}
       </Card>
       {samples.length > 0 && (
@@ -192,7 +213,7 @@ function PingTool() {
                     timeZone: 'Asia/Shanghai',
                   }),
               },
-              { key: 'address', title: '响应地址', className: 'mono' },
+              { key: 'address', title: '响应地址', className: 'mono table-token' },
               { key: 'ms', title: '延迟', render: (v) => (v === null ? '—' : `${text(v)} ms`) },
               {
                 key: 'status',
@@ -266,7 +287,7 @@ function TraceTool() {
           rows={hops}
           columns={[
             { key: 'hop', title: '跳数' },
-            { key: 'address', title: '节点 IP', className: 'mono' },
+            { key: 'address', title: '节点 IP', className: 'mono table-token' },
             {
               key: 'times',
               title: '往返耗时',
@@ -428,7 +449,7 @@ function PortTool() {
           <Table
             rows={list(row(action.data).results)}
             columns={[
-              { key: 'port', title: 'TCP 端口' },
+              { key: 'port', title: 'TCP 端口', className: 'table-token' },
               {
                 key: 'state',
                 title: '状态',
@@ -462,7 +483,7 @@ export function DnsPage() {
     <>
       <PageHeader
         title="DNS 查询与对比"
-        description="直接向指定 DNS 服务器查询，比较答案、TTL 和耗时。"
+
         actions={
           <Button
             busy={action.busy}
@@ -544,10 +565,20 @@ export function DnsPage() {
             <Table
               rows={records}
               columns={[
-                { key: 'server', title: 'DNS 服务器', className: 'mono' },
-                { key: 'name', title: '域名' },
-                { key: 'type', title: '类型' },
-                { key: 'value', title: '记录值', className: 'mono' },
+                { key: 'server', title: 'DNS 服务器', className: 'mono table-token' },
+                { key: 'name', title: '域名', className: 'table-name' },
+                { key: 'type', title: '类型', className: 'table-token' },
+                {
+                  key: 'value',
+                  title: '记录值',
+                  className: 'mono',
+                  render: (v, r) =>
+                    r.type === 'A' || r.type === 'AAAA' ? (
+                      <span className="table-token-value">{text(v)}</span>
+                    ) : (
+                      text(v)
+                    ),
+                },
                 { key: 'ttl', title: 'TTL（秒）' },
                 { key: 'ms', title: '查询耗时', render: (v) => `${text(v)} ms` },
               ]}

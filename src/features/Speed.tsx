@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { Gauge, Server, Square } from 'lucide-react';
-import { bridge } from '../shared/bridge';
+import { bridge, isFixtureQa } from '../shared/bridge';
 import { useAction, useJob } from '../shared/context';
 import { row, list, text, number } from '../shared/models';
 import {
   Select,
-  PageHeader,
   Card,
   Button,
   Field,
@@ -25,7 +24,6 @@ export function SpeedPage() {
   const [tab, setTab] = useState('internet');
   return (
     <>
-      <PageHeader title="网络测速" description="测量实际传输能力，并观察传输时延迟如何变化。" />
       <Tabs
         label="测速方式"
         panelId="speed-panel"
@@ -102,80 +100,88 @@ function InternetSpeed() {
         <ErrorNotice error={action.error} />
       </Card>
       <JobControl job={active.job} />
-      <div className="metrics-grid">
-        <Metric
-          label="下载速度"
-          value={
-            typeof result.downloadMbps === 'number'
-              ? result.downloadMbps.toFixed(1)
-              : downloads.length
-                ? number(downloads.at(-1)?.mbps).toFixed(1)
-                : '—'
-          }
-          unit="Mbps"
-          accent
-        />
-        <Metric
-          label="上传速度"
-          value={
-            typeof result.uploadMbps === 'number'
-              ? result.uploadMbps.toFixed(1)
-              : uploads.length
-                ? number(uploads.at(-1)?.mbps).toFixed(1)
-                : '—'
-          }
-          unit="Mbps"
-        />
-        <Metric
-          label="空闲 HTTP 延迟"
-          value={typeof result.idleLatencyMs === 'number' ? result.idleLatencyMs : '—'}
-          unit="ms"
-        />
-        <Metric
-          label="负载下 HTTP 延迟"
-          value={
-            typeof result.loadedLatencyMs === 'number'
-              ? result.loadedLatencyMs
-              : latencies.length
-                ? number(latencies.at(-1)?.ms).toFixed(1)
-                : '—'
-          }
-          unit="ms"
-        />
-      </div>
-      <Card
-        title="测速过程"
-        caption={
-          active.job?.state === 'running'
-            ? ({
-                idle: '测量空闲延迟',
-                download: '正在下载',
-                upload: '正在上传',
-                latency: '正在传输与采样',
-              }[text(last.phase) as 'idle'] ?? '正在连接测速服务')
-            : '每次测速独立保存结果'
-        }
-      >
-        {active.samples.length ? (
-          <LineChart
-            unit="Mbps"
-            series={[
-              {
-                name: '下载',
-                color: 'var(--accent)',
-                values: downloads.map((s) => number(s.mbps)),
-              },
-              { name: '上传', color: '#8d9cce', values: uploads.map((s) => number(s.mbps)) },
-            ]}
-          />
-        ) : (
-          <Empty
-            title="等待测速开始"
-            description="协商速率与实际吞吐不同，测速结果对应到所选服务的路径。"
-          />
-        )}
-        <RawData data={active.job?.result} />
-      </Card>
+      {active.job && (
+        <>
+          <div className="metrics-grid">
+            <Metric
+              label="下载速度"
+              value={
+                typeof result.downloadMbps === 'number'
+                  ? result.downloadMbps.toFixed(1)
+                  : downloads.length
+                    ? number(downloads.at(-1)?.mbps).toFixed(1)
+                    : '—'
+              }
+              unit="Mbps"
+              accent
+            />
+            <Metric
+              label="上传速度"
+              value={
+                typeof result.uploadMbps === 'number'
+                  ? result.uploadMbps.toFixed(1)
+                  : uploads.length
+                    ? number(uploads.at(-1)?.mbps).toFixed(1)
+                    : '—'
+              }
+              unit="Mbps"
+            />
+            <Metric
+              label="空闲 HTTP 延迟"
+              value={typeof result.idleLatencyMs === 'number' ? result.idleLatencyMs : '—'}
+              unit="ms"
+            />
+            <Metric
+              label="负载下 HTTP 延迟"
+              value={
+                typeof result.loadedLatencyMs === 'number'
+                  ? result.loadedLatencyMs
+                  : latencies.length
+                    ? number(latencies.at(-1)?.ms).toFixed(1)
+                    : '—'
+              }
+              unit="ms"
+            />
+          </div>
+          <Card
+            title="测速过程"
+            caption={
+              active.job?.state === 'running'
+                ? ({
+                    idle: '测量空闲延迟',
+                    download: '正在下载',
+                    upload: '正在上传',
+                    latency: '正在传输与采样',
+                  }[text(last.phase) as 'idle'] ?? '正在连接测速服务')
+                : '每次测速独立保存结果'
+            }
+          >
+            {active.samples.length ? (
+              <LineChart
+                unit="Mbps"
+                series={[
+                  {
+                    name: '下载',
+                    color: 'var(--accent)',
+                    values: downloads.map((s) => number(s.mbps)),
+                  },
+                  {
+                    name: '上传',
+                    color: 'var(--good)',
+                    values: uploads.map((s) => number(s.mbps)),
+                  },
+                ]}
+              />
+            ) : (
+              <Empty
+                title={active.job.state === 'running' ? '等待测速样本' : '没有逐次测速样本'}
+                description="协商速率与实际吞吐不同，测速结果对应到所选服务的路径。"
+              />
+            )}
+            <RawData data={active.job?.result} />
+          </Card>
+        </>
+      )}
       <Notice>
         单连接测速会受到远端服务、路径和代理影响。负载延迟使用 HTTP 响应时间，不与 ICMP Ping
         混为同一指标。
@@ -310,7 +316,7 @@ function LanSpeed() {
       {active.job && (
         <Card title="局域网传输结果">
           <Metric
-            label="实际传输吞吐"
+            label={isFixtureQa ? '传输吞吐（合成）' : '实际传输吞吐'}
             value={
               typeof row(active.job.result).mbps === 'number'
                 ? number(row(active.job.result).mbps).toFixed(1)

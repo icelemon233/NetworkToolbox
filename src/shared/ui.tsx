@@ -105,9 +105,13 @@ export function Metric({
       <span className="eyebrow">{label}</span>
       <div className="metric-value">
         {value}
-        {unit && <small>{unit}</small>}
+        {unit && value !== '—' && <small>{unit}</small>}
       </div>
-      {detail && <span className="metric-detail">{detail}</span>}
+      {detail && (
+        <span className="metric-detail" title={detail}>
+          {detail}
+        </span>
+      )}
     </div>
   );
 }
@@ -126,7 +130,7 @@ export function Empty({
         <ActivityMark />
       </div>
       <h3>{title}</h3>
-      <p>{description}</p>
+      {description && <p>{description}</p>}
       {action}
     </div>
   );
@@ -335,7 +339,11 @@ export function Table({
               return (
                 <tr key={text(rowKey ? record[rowKey] : index, String(index))}>
                   {columns.map((c, columnIndex) => (
-                    <td key={`${c.key}-${columnIndex}`} className={c.className}>
+                    <td
+                      data-label={c.title}
+                      key={`${c.key}-${columnIndex}`}
+                      className={c.className}
+                    >
                       {c.render ? c.render(record[c.key], record) : text(record[c.key])}
                     </td>
                   ))}
@@ -398,6 +406,11 @@ export function PlanDialog({
   returnFocus?: HTMLElement | null;
 }) {
   const dialog = useModalDialog(true, returnFocus);
+  const cancelPreview = () => {
+    const form = returnFocus?.closest('form');
+    if (form) form.dataset.cinnaDirty = 'true';
+    onClose();
+  };
   const titleId = useId();
   const action = useAction();
   const { notify } = useApp();
@@ -477,7 +490,7 @@ export function PlanDialog({
       aria-busy={action.busy || undefined}
       onCancel={(event) => {
         event.preventDefault();
-        if (!action.busy) onClose();
+        if (!action.busy) cancelPreview();
       }}
     >
       <div className="dialog-head">
@@ -490,7 +503,13 @@ export function PlanDialog({
             {scope === 'router' ? '仅提交本次预览的路由器设置' : '修改前会自动保存可恢复的配置快照'}
           </p>
         </div>
-        <Button aria-label="关闭配置预览" variant="ghost" disabled={action.busy} onClick={onClose}>
+        <Button
+          aria-label="关闭配置预览"
+          className="icon-button"
+          variant="ghost"
+          disabled={action.busy}
+          onClick={cancelPreview}
+        >
           <X size={17} />
         </Button>
       </div>
@@ -517,7 +536,7 @@ export function PlanDialog({
       </div>
       <ErrorNotice error={action.error} />
       <div className="dialog-actions">
-        <Button disabled={action.busy} onClick={onClose}>
+        <Button disabled={action.busy} onClick={cancelPreview}>
           取消
         </Button>
         <Button

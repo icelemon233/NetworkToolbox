@@ -1,9 +1,13 @@
 import { createRequire } from 'node:module';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
 const { NativeClient } = require('../desktop/native-client.cjs');
 const root = path.resolve(import.meta.dirname, '..');
-const client = new NativeClient({ root, dataDirectory: path.join(root, '.runtime/smoke') });
+const client = new NativeClient({
+  root,
+  dataDirectory: path.join(root, '.runtime', 'smoke-' + randomUUID()),
+});
 function assert(value, label) {
   if (!value) throw new Error(label);
   console.log('PASS ' + label);
@@ -73,5 +77,5 @@ try {
     'All read-only Windows integration checks passed. No configuration changes were applied.',
   );
 } finally {
-  client.close();
+  await client.close();
 }
