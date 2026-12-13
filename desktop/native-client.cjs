@@ -66,7 +66,8 @@ class NativeClient extends EventEmitter {
     super();
     this.pending = new Map();
     let exe = path.join(root, packaged ? '' : 'native/publish', 'NetworkToolbox 网络管理.exe');
-    if (packaged && allowLegacyName && !fs.existsSync(exe)) exe = path.join(root, 'NetworkToolbox.Native.exe');
+    if (packaged && allowLegacyName && !fs.existsSync(exe))
+      exe = path.join(root, 'NetworkToolbox.Native.exe');
     let command = exe,
       args = [];
     if (!fs.existsSync(exe)) {
