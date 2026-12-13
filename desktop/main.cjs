@@ -427,7 +427,7 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
       });
       if (!qa?.hidden) {
         try {
-          tray = new Tray(nativeImage.createFromPath(path.join(root, 'assets/tray.png')));
+          tray = new Tray(nativeImage.createFromPath(path.join(root, 'assets/icon.ico')));
           tray.setToolTip(qa ? `${product.productName} · UI QA` : product.productName);
           trayMenu = new TrayMenu({
             restoreFocus: () => tray?.focus(),

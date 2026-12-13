@@ -1,3 +1,4 @@
+import { FeedbackSwitch } from '../cinna/FeedbackSwitch';
 import { useEffect, useState } from 'react';
 import { RefreshCw, GitCompareArrows, Trash2, FileText, Monitor, Sun, Moon } from 'lucide-react';
 import { bridge, isDesktop, isUiQa } from '../shared/bridge';
@@ -317,6 +318,10 @@ export function SettingsPage() {
                 <option value="dark">深色</option>
               </Select>
             </Field>
+            <div className="network-feedback">
+              <span>交互音效</span>
+              <FeedbackSwitch />
+            </div>
           </div>
         </Card>
         <Card title="窗口与退出" className="settings-section">

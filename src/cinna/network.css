@@ -20,16 +20,10 @@
   font-weight: 610;
 }
 .cn-suite .titlebar-brand .cn-back {
-  margin-right: 6px;
-  padding-inline: 4px;
+  margin-right: 8px;
+  padding-inline: 10px;
 }
-.titlebar-brand .cn-back:after {
-  content: '';
-  height: 17px;
-  width: 1px;
-  background: var(--cn-rule);
-  margin-left: 14px;
-}
+
 .net-head,
 .network-selector,
 .net-actions,
@@ -211,7 +205,8 @@
   border-radius: 50%;
   background: #8f94a5;
 }
-.radio-art[data-live='true'] .radio-base i {
+.radio-art[data-live='true'] .radio-base i:first-child,
+.radio-art[data-live='true'] .radio-base i[data-active='true'] {
   background: #94fff7;
   box-shadow: 0 0 8px #5cffffaa;
 }
@@ -370,5 +365,169 @@
   }
   #config-panel .card {
     padding-block: 12px;
+  }
+}
+
+.cn-suite button.cn-audio {
+  width: 42px;
+  height: 24px;
+  padding: 3px;
+  min-height: 0;
+  display: block;
+  border: 0;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--cn-sub) 65%, transparent);
+  box-shadow: inset 0 1px 2px #102e452e;
+  cursor: pointer;
+  flex-shrink: 0;
+  justify-self: start;
+}
+.cn-suite button.cn-audio::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #12314752;
+}
+.cn-suite button.cn-audio[aria-checked='true'] {
+  background: var(--cn-accent);
+}
+.cn-suite button.cn-audio[aria-checked='true']::before {
+  transform: translateX(18px);
+}
+.cn-suite button.cn-audio:focus-visible {
+  outline: 2px solid var(--cn-accent);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cn-suite button.cn-audio::before {
+    transition: transform 180ms ease-out;
+  }
+}
+
+.network-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 34px;
+}
+.cn-suite.app-shell .radio-art button.radio-control {
+  position: absolute;
+  inset: 3% 4% 9%;
+  display: block;
+  height: auto;
+  width: auto;
+  padding: 0;
+  border: none;
+  border-radius: 18%;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.radio-art .radio-control:focus-visible {
+  outline: 3px solid var(--cn-accent);
+  outline-offset: 3px;
+}
+.radio-art .radio-base .radio-rocker {
+  display: block;
+  position: relative;
+  height: 46%;
+  min-height: 8px;
+  border-radius: 99px;
+  background: linear-gradient(#15152d, #584c80);
+  box-shadow:
+    inset 0 1px 2px #0b081d,
+    0 1px 0 #ffffff54;
+}
+.radio-rocker::before {
+  content: '';
+  position: absolute;
+  inset: 9% 54% 9% 4%;
+  background: linear-gradient(#fafaff, #aca5f8);
+  box-shadow:
+    inset 0 1px 0 white,
+    0 2px 2px #160935a1;
+  border-radius: 99px;
+}
+.radio-art[data-upload='true'] .radio-rocker::before {
+  transform: translateX(119%);
+}
+.radio-art .signal-light,
+.radio-art .data-path {
+  opacity: 0;
+}
+.radio-art .data-path {
+  stroke-dasharray: 12 88;
+}
+.radio-art[data-flow='fast'] {
+  --pace: 1.2s;
+}
+.radio-art[data-flow='active'] {
+  --pace: 2s;
+}
+.radio-art[data-flow='light'] {
+  --pace: 3.6s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .radio-art .radio-base,
+  .radio-art .air,
+  .radio-art .radio-rocker::before {
+    transition: transform 250ms cubic-bezier(0.26, 1.55, 0.41, 1);
+  }
+  .radio-art:has(.radio-control:hover) .air {
+    transform: translateY(-1.3%);
+  }
+  .radio-art:has(.radio-control:active) .radio-base {
+    transform: translateY(8%) scale(0.985);
+  }
+  .radio-art:has(.radio-control:active) .air {
+    transform: translateY(1%) scale(0.964);
+  }
+  .radio-art[data-refresh='true'] .radio-glow {
+    animation: scan-glow 1s ease-in-out infinite alternate;
+  }
+  .radio-art:not([data-flow='idle']) .data-path {
+    animation: wire-data var(--pace) infinite linear;
+    opacity: 0.8;
+  }
+  .radio-art:not([data-flow='idle']) .signal-light {
+    animation: band-glow var(--pace) infinite ease-in-out;
+  }
+  .signal-band[data-level='1'] .signal-light {
+    animation-delay: calc(var(--pace) * 0.13) !important;
+  }
+  .signal-band[data-level='2'] .signal-light {
+    animation-delay: calc(var(--pace) * 0.26) !important;
+  }
+  .radio-art[data-upload='true']:not([data-flow='idle']) :is(.signal-light, .data-path) {
+    animation-direction: reverse;
+  }
+}
+@keyframes scan-glow {
+  from {
+    opacity: 0.18;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes wire-data {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@keyframes band-glow {
+  0%,
+  45%,
+  100% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.34;
   }
 }

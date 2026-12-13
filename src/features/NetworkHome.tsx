@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { LinkArt } from './LinkArt';
 import { wirelessView } from '../shared/wireless';
 import {
   Activity,
@@ -60,132 +62,27 @@ function Throughput({ rates }: { rates: { time: number; down: number; up: number
     </svg>
   );
 }
-function LinkArt({
-  wifi,
-  quality,
-  connected,
-  speed,
-}: {
-  wifi: boolean;
-  quality: number | null;
-  connected: boolean;
-  speed: number | null;
-}) {
-  const level = quality == null ? null : quality < 20 ? 1 : quality < 50 ? 2 : quality < 80 ? 3 : 4;
-  return (
-    <div className="radio-art" data-live={connected}>
-      <div className="radio-glow" />
-      <svg
-        className="air"
-        viewBox="0 0 442 390"
-        aria-hidden="true"
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <defs>
-          <linearGradient id="wave" x1="0" y1="0" x2="1" y2=".3">
-            <stop stopColor="var(--wave-lo)" />
-            <stop offset=".5" stopColor="var(--wave-hi)" />
-            <stop offset="1" stopColor="var(--wave-lo)" />
-          </linearGradient>
-          <linearGradient id="rim" x1="0" y1="0" x2=".2" y2="1">
-            <stop stopColor="white" stopOpacity=".84" />
-            <stop offset="1" stopColor="white" stopOpacity=".16" />
-          </linearGradient>
-        </defs>
-        {wifi ? (
-          ['M51 136 Q221 -29 391 136', 'M105 196Q221 79 337 196', 'M159 253Q221 192 283 253'].map(
-            (d, i) => (
-              <g key={d} opacity={level === null || level >= 4 - i ? 1 : 0.24}>
-                <path
-                  d={d}
-                  stroke="var(--wave-depth)"
-                  transform="translate(0 6)"
-                  strokeWidth="46"
-                />
-                <path d={d} stroke="url(#wave)" strokeWidth="46" />
-                <path
-                  d={d}
-                  stroke="url(#rim)"
-                  transform="translate(0 -9)"
-                  strokeWidth="24"
-                  opacity=".44"
-                />
-              </g>
-            ),
-          )
-        ) : (
-          <g>
-            <path
-              d="M221 100V208H99V260M221 208H343V260"
-              stroke="var(--wave-depth)"
-              transform="translate(0 7)"
-              strokeWidth="27"
-            />
-            <path d="M221 100V208H99V260M221 208H343V260" stroke="url(#wave)" strokeWidth="27" />
-            {[
-              [221, 105],
-              [99, 258],
-              [343, 258],
-            ].map(([x, y]) => (
-              <g key={x} transform={'translate(' + x + ' ' + y + ')'}>
-                <rect x="-50" y="-48" width="100" height="89" rx="22" fill="var(--wave-depth)" />
-                <rect
-                  x="-50"
-                  y="-54"
-                  width="100"
-                  height="89"
-                  rx="22"
-                  fill="url(#wave)"
-                  stroke="url(#rim)"
-                  strokeWidth="2"
-                />
-                <path d="M-24 5V-19H-11V-29H11V-19H24V5Z" fill="var(--cn-paper)" />
-              </g>
-            ))}
-          </g>
-        )}
-        {wifi && <circle cx="221" cy="298" r="24" fill="url(#wave)" />}
-      </svg>
-      <div className="radio-base">
-        <div>
-          <i />
-          <i />
-          <i />
-          <span />
-        </div>
-      </div>
-      <div className="radio-stat">
-        {!connected ? (
-          '未连接'
-        ) : wifi ? (
-          quality == null ? (
-            '暂无信号读数'
-          ) : (
-            <>
-              信号质量 <strong>{Math.round(quality)}%</strong>
-            </>
-          )
-        ) : speed == null || speed <= 0 ? (
-          '有线连接'
-        ) : (
-          <>
-            链路速率 <strong>{speed.toLocaleString('zh-CN')}</strong> Mbps
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
 export function NetworkHome() {
   const app = useApp();
+  const [upload, setUpload] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await app.refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const o = app.overview;
   const { adapter: a, connection: c, wireless, current } = wirelessView(o, app.wifi, app.adapterId);
   const up = Boolean(a?.status === 'Up' && !app.overviewError);
   const rate = up ? app.rates.at(-1) : undefined;
-  const [down, unit] = rateText(rate?.down),
-    [send, sunit] = rateText(rate?.up);
+  const [major, unit] = rateText(upload ? rate?.up : rate?.down),
+    [minor, sunit] = rateText(upload ? rate?.down : rate?.up);
+  const MainArrow = upload ? ArrowUp : ArrowDown;
+  const OtherArrow = upload ? ArrowDown : ArrowUp;
   const gateway = a?.gateways.find((value) => !value.includes(':')) ?? a?.gateways[0] ?? null;
   const lastPing = gateway
     ? app.jobs.find(
@@ -235,6 +132,11 @@ export function NetworkHome() {
           quality={up ? (c?.quality ?? null) : null}
           connected={up}
           speed={a?.speedMbps ?? null}
+          traffic={rate}
+          upload={upload}
+          switchDirection={() => setUpload((show) => !show)}
+          refresh={() => void refresh()}
+          refreshing={refreshing}
         />
       }
     >
@@ -261,24 +163,25 @@ export function NetworkHome() {
           className="cn-plain"
           aria-label="刷新连接"
           title="刷新连接"
-          onClick={() => void app.refresh()}
+          onClick={() => void refresh()}
+          disabled={refreshing}
         >
           <RotateCw aria-hidden="true" />
         </button>
       </div>
       <h1>
-        <ArrowDown aria-hidden="true" />
-        实时下载
+        <MainArrow aria-hidden="true" />
+        {upload ? '实时上传' : '实时下载'}
       </h1>
       <div className="cn-value">
-        {down}
+        {major}
         <small>{unit}</small>
       </div>
       <div className="uplink">
-        <ArrowUp size={18} />
-        上传{' '}
+        <OtherArrow size={18} />
+        {upload ? '下载 ' : '上传 '}
         <b>
-          {send} {sunit}
+          {minor} {sunit}
         </b>
       </div>
       <div className="net-actions">
