@@ -12,10 +12,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/readme/overview-dark.png">
-  <img src="./docs/readme/overview-light.png" alt="NetworkToolbox 诊断界面，使用合成测试结果" width="960">
+  <img src="./docs/readme/overview-light.png" alt="NetworkToolbox 首页，使用合成网络数据" width="960">
 </picture>
 
-*诊断界面截图，结果为合成测试数据。*
+*首页截图，使用合成网络数据。*
 
 ## 网络工具
 
@@ -28,7 +28,7 @@
 ## 开始使用
 
 1. 运行发布页 Assets 中的 Windows x64 安装程序，打开 **NetworkToolbox**。运行库随包提供，无需另外安装 Node.js 或 .NET。
-2. 选择工具，填写目标并开始检测。应用启动时读取本机网卡和 Wi-Fi 缓存，主动扫描与测试由你手动开始。
+2. 在首页选择网卡，点击「全部工具」或按 Ctrl+K 搜索 Ping、DNS、MTU 等功能。应用启动时读取本机网卡和 Wi-Fi 缓存，主动扫描和测试由你手动开始。
 3. 查看或导出结果。修改网络配置时，先核对预览中的变更，再确认应用。
 
 结束使用时，在设置中选择“退出应用”，或在托盘菜单选择“退出”。

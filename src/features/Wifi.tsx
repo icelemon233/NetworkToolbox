@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { RefreshCw, Router, Radio, Search } from 'lucide-react';
+import { wirelessView, isWireless, sameInterface } from '../shared/wireless';
 import { bridge, isFixtureQa } from '../shared/bridge';
 import { useApp, useAction, useJob } from '../shared/context';
 import { row, list, number, text, date } from '../shared/models';
@@ -27,32 +28,53 @@ export function WifiPage() {
     [query, setQuery] = useState(''),
     [sort, setSort] = useState('signal');
   const scan = app.wifi;
+  const {
+    wireless,
+    networks: visible,
+    current: own,
+    candidate: best,
+  } = wirelessView(app.overview, scan, app.adapterId);
   const bands = ['2.4 GHz', '5 GHz', '6 GHz'];
-  const initialBand = scan?.networks.find((n) => n.connected)?.band ?? scan?.networks[0]?.band;
+  const initialBand = own?.band ?? visible[0]?.band;
   const band = chosenBand || (initialBand && bands.includes(initialBand) ? initialBand : '5 GHz');
-  const bandNetworks = scan?.networks.filter((n) => n.band === band) ?? [];
-  const networks = useMemo(() => {
-    const values = (scan?.networks ?? []).filter(
-      (n) =>
-        n.band === band &&
-        `${n.ssid} ${n.bssid}`.toLowerCase().includes(query.trim().toLowerCase()),
-    );
-    return [...values].sort((a, b) =>
-      sort === 'channel' ? a.channel - b.channel : b.rssi - a.rssi,
-    );
-  }, [scan, band, query, sort]);
+  const bandNetworks = visible.filter((n) => n.band === band);
+  const networks = bandNetworks
+    .filter((n) => (n.ssid + ' ' + n.bssid).toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => (sort === 'channel' ? a.channel - b.channel : b.rssi - a.rssi));
   const noMatches = query.trim() !== '' && bandNetworks.length > 0 && !networks.length;
   const ranges = [
     { min: 5170, max: 5330, title: '5 GHz · 36–64' },
     { min: 5490, max: 5730, title: '5 GHz · 100–144' },
     { min: 5735, max: 5835, title: '5 GHz · 149–165' },
   ].filter((range) => networks.some((n) => channelInRange(n, range.min, range.max)));
-  const own = scan?.networks.find((n) => n.connected);
-  const best = scan?.candidates[0];
+
+  if (!wireless && app.overview) {
+    const overview = app.overview;
+    const radios = overview.adapters.filter((item) => isWireless(item, overview));
+    const radio = radios.find((item) => item.status === 'Up') ?? radios[0];
+    return (
+      <Empty
+        title={radio ? '当前适配器不支持无线信道' : '未检测到无线适配器'}
+        description={overview.wifiError ?? ''}
+        action={
+          radio ? (
+            <Button
+              onClick={(event) => {
+                event.currentTarget.closest('main')?.focus({ preventScroll: true });
+                app.setAdapterId(radio.id);
+              }}
+            >
+              切换到 {radio.name}
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
   const monitored = monitor.samples.map((s) => {
     const n = list(row(s).networks)
       .map(row)
-      .find((n) => n.connected);
+      .find((n) => n.connected && sameInterface(n.interfaceId, app.adapterId));
     return n && typeof n.rssi === 'number' ? n.rssi : null;
   });
   return (
@@ -61,7 +83,7 @@ export function WifiPage() {
         title="无线信道分析"
         description={
           scan
-            ? `${isFixtureQa ? '合成资料' : scan.refreshed ? '最近扫描' : 'Windows 缓存'} · ${date(scan.timestamp)} · ${scan.visibleNetworkCount} 个可见网络`
+            ? `${isFixtureQa ? '合成资料' : scan.refreshed ? '最近扫描' : 'Windows 缓存'} · ${date(scan.timestamp)} · ${visible.length} 个可见网络`
             : undefined
         }
         actions={

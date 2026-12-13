@@ -40,6 +40,7 @@ for (const [index, payload] of [oldRoot, newRoot, oldRoot].entries()) {
   const client = new NativeClient({
     root: path.join(payload, 'resources/native'),
     packaged: true,
+    allowLegacyName: payload === oldRoot,
     dataDirectory: path.join(directory, 'native'),
   });
   try {

@@ -7,6 +7,7 @@ const [payload, version] = process.argv.slice(2);
 const client = new NativeClient({
   root: path.join(payload, 'resources/native'),
   packaged: true,
+  allowLegacyName: true,
   dataDirectory: path.resolve(import.meta.dirname, '../.runtime', `version-check-${randomUUID()}`),
 });
 try {

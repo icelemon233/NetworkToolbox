@@ -32,7 +32,11 @@ export function ToolsPage() {
         description="地址计算、唤醒、出口查询与 Windows 路由信息。"
       />
       <div className="two-columns">
-        <Card title="MAC 厂商线索" caption="离线查询 IEEE MA-L / MA-M / MA-S，不上传设备地址。">
+        <Card
+          anchorId="utility-vendor"
+          title="MAC 厂商线索"
+          caption="离线查询 IEEE MA-L / MA-M / MA-S，不上传设备地址。"
+        >
           <form
             className="toolbar"
             onSubmit={(e) => {
@@ -62,7 +66,7 @@ export function ToolsPage() {
             />
           )}
         </Card>
-        <Card title="IPv4 子网计算" caption="本地计算，不发送网络请求。">
+        <Card anchorId="utility-subnet" title="IPv4 子网计算" caption="本地计算，不发送网络请求。">
           <form
             className="toolbar"
             onSubmit={(e) => {
@@ -91,7 +95,7 @@ export function ToolsPage() {
             />
           )}
         </Card>
-        <Card title="Wake-on-LAN" caption="向指定广播地址发送魔术唤醒包。">
+        <Card anchorId="utility-wake" title="Wake-on-LAN" caption="向指定广播地址发送魔术唤醒包。">
           <form
             className="stack-form"
             onSubmit={(e) => {
@@ -119,7 +123,11 @@ export function ToolsPage() {
             <ErrorNotice error={wake.error} />
           </form>
         </Card>
-        <Card title="公网出口与 IPv6" caption="手动查询 ipify 服务，结果可能反映代理或 VPN 出口。">
+        <Card
+          anchorId="utility-public-ip"
+          title="公网出口与 IPv6"
+          caption="手动查询 ipify 服务，结果可能反映代理或 VPN 出口。"
+        >
           <Button
             busy={publicIp.busy}
             onClick={() => void publicIp.run(() => bridge.call('tools.publicIp'))}
@@ -139,6 +147,7 @@ export function ToolsPage() {
           <RawData data={publicIp.data} />
         </Card>
         <Card
+          anchorId="utility-routes"
           title={isFixtureQa ? '合成路由表' : 'Windows 路由表'}
           caption={
             isFixtureQa

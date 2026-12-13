@@ -1,0 +1,374 @@
+.cn-suite.app-shell {
+  --wave-depth: #5237ae;
+  --wave-lo: #8063ec;
+  --wave-hi: #aa9aff;
+  --cn-wash: #e8e5ff;
+  background: var(--cn-base);
+}
+[data-theme='dark'] .cn-suite.app-shell {
+  --wave-depth: #4839a9;
+  --wave-lo: #705dde;
+  --wave-hi: #c0b5ff;
+  --cn-wash: #27234b;
+}
+.cn-suite .window-titlebar {
+  background: var(--cn-chrome);
+  color: var(--cn-text);
+}
+.cn-suite .titlebar-brand {
+  font-size: 15px;
+  font-weight: 610;
+}
+.cn-suite .titlebar-brand .cn-back {
+  margin-right: 6px;
+  padding-inline: 4px;
+}
+.titlebar-brand .cn-back:after {
+  content: '';
+  height: 17px;
+  width: 1px;
+  background: var(--cn-rule);
+  margin-left: 14px;
+}
+.net-head,
+.network-selector,
+.net-actions,
+.uplink,
+.cn-suite .cn-summary h1,
+.radio-base > div,
+.radio-stat {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.net-head {
+  -webkit-app-region: no-drag;
+  margin-inline: 6px 16px;
+}
+.net-head .cn-plain {
+  font-size: 14px;
+  font-weight: 500;
+  position: relative;
+}
+.net-head .cn-plain small {
+  font-size: 12px;
+  color: var(--cn-accent);
+}
+.net-head .cn-plain:hover {
+  background: var(--cn-hit);
+}
+.cn-suite .workspace,
+.cn-suite .app-body {
+  background: var(--cn-base);
+  min-width: 0;
+  min-height: 0;
+}
+.cn-suite .net-home {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.cn-suite .net-home > .cn-hub {
+  flex: 1;
+  width: 100%;
+  min-height: 504px;
+}
+.cn-suite .net-home > .notice,
+.cn-suite .net-home > .preview-note {
+  margin: 12px 20px 0;
+}
+.cn-suite .net-home .cn-value {
+  font-size: clamp(49px, min(8.4cqw, 13cqh), 126px);
+  letter-spacing: -0.04em;
+}
+.network-selector {
+  max-width: 100%;
+  width: fit-content;
+  margin-bottom: clamp(18px, 3.8cqh, 34px);
+  color: var(--cn-violet);
+}
+.network-selector :is(button, [role='combobox']) {
+  border-radius: 11px;
+}
+.network-selector [role='combobox'] {
+  width: clamp(188px, 24vw, 315px);
+  max-width: 100%;
+  background: var(--cn-paper);
+  color: var(--cn-body);
+}
+.network-selector > svg,
+.uplink svg {
+  flex: none;
+}
+.cn-suite .cn-summary h1 svg {
+  width: 25px;
+  height: 25px;
+  color: var(--cn-violet);
+}
+.uplink {
+  color: var(--cn-sub);
+  font-size: clamp(15px, 1.4cqw, 20px);
+}
+.uplink svg {
+  color: var(--cn-mint);
+}
+.uplink b {
+  color: var(--cn-text);
+  font-size: 1.2em;
+  font-weight: 560;
+}
+.net-actions {
+  gap: 14px;
+  margin-top: clamp(23px, 6cqh, 51px);
+}
+.cn-suite .net-actions .net-primary,
+.cn-suite .net-actions .net-secondary {
+  font-size: 16px;
+  font-weight: 560;
+  flex: 1;
+  min-height: 54px;
+  max-width: 222px;
+  display: flex;
+  justify-content: center;
+  border-radius: 16px;
+}
+.cn-suite .net-actions button.net-primary {
+  box-shadow:
+    inset 0 1px 1px #fff6,
+    0 1px 3px #0c173939,
+    0 8px 16px -9px #3736a7a0;
+  background: linear-gradient(#7762d9, #5740bc);
+  border: 1px solid #5141af;
+  color: #fff;
+}
+.cn-suite .net-actions button.net-primary:hover {
+  background: #543cba;
+}
+.cn-suite .net-actions button.net-secondary {
+  box-shadow: var(--cn-shadow);
+  background: var(--cn-paper);
+  border: 1px solid var(--cn-rule);
+}
+.cn-suite .quick-network {
+  gap: 14px;
+  margin: 14px 0 0 -9px;
+}
+.cn-hub .cn-reading {
+  font-size: clamp(19px, 2.1cqw, 33px);
+  letter-spacing: 0;
+}
+.radio-art {
+  width: min(100cqh, 100cqw);
+  aspect-ratio: 1;
+  isolation: isolate;
+  position: relative;
+}
+.radio-glow {
+  position: absolute;
+  inset: 20% 6% 4%;
+  background: radial-gradient(ellipse, #8476ff38, transparent 67%);
+  opacity: 0.82;
+}
+.radio-art[data-live='false'] .air {
+  filter: grayscale(0.84) opacity(0.68);
+}
+.radio-art .air {
+  position: absolute;
+  inset: 0 2% 8%;
+  width: 96%;
+  height: 91%;
+  filter: drop-shadow(0 8px 8px #26187d29);
+}
+.radio-base {
+  position: absolute;
+  bottom: 12%;
+  height: 12%;
+  inset-inline: 13%;
+  border-radius: 15% / 80%;
+  background: linear-gradient(#fcfdff 0%, #cbd7e5 30%, #8695ad);
+  border: 1px solid #9ba9c5;
+  box-shadow:
+    inset 0 3px 4px #fff,
+    0 22px 16px -17px #20204983,
+    0 2px 5px #38377157;
+}
+.radio-base > div {
+  position: absolute;
+  inset: 22% 4% 8%;
+  border-radius: 123px;
+  background: linear-gradient(#4c4276, #272640);
+  box-shadow:
+    inset 0 2px 5px #19153d,
+    0 1px 0 #fff9;
+  padding-inline: 9%;
+  gap: 6%;
+}
+.radio-base i {
+  width: 3.2%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #8f94a5;
+}
+.radio-art[data-live='true'] .radio-base i {
+  background: #94fff7;
+  box-shadow: 0 0 8px #5cffffaa;
+}
+.radio-base span {
+  height: 13%;
+  width: 18%;
+  margin-left: auto;
+  border-radius: 99px;
+  background: #9182ca;
+}
+.radio-stat {
+  justify-content: center;
+  position: absolute;
+  inset: 90% 0 0;
+  font-size: 14px;
+  color: var(--cn-sub);
+}
+.radio-stat strong {
+  font: 600 clamp(18px, 5cqw, 25px)/1.2 var(--cn-nums);
+  color: var(--cn-text);
+}
+.cn-suite .topbar {
+  background: var(--cn-base);
+  padding-inline: 24px;
+  min-height: 60px;
+  border: none;
+}
+.cn-suite .topbar h1 {
+  color: var(--cn-text);
+  font-size: 22px;
+  font-weight: 610;
+}
+.cn-suite .command-dialog {
+  width: min(690px, 95vw);
+  border-radius: 20px;
+}
+.cn-suite .command-results {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 12px;
+}
+.cn-suite .command-results button {
+  border-radius: 12px;
+  min-height: 44px;
+  padding-inline: 14px;
+}
+.cn-suite .command-results button:focus-visible {
+  outline-color: var(--cn-accent);
+}
+.cn-suite .command-results p {
+  grid-column: 1/-1;
+}
+.cn-suite .page-content {
+  padding-top: 7px;
+}
+.cn-suite .card {
+  border-radius: 18px;
+  border-color: var(--cn-rule);
+  box-shadow: var(--cn-shadow);
+}
+@media (max-height: 710px) {
+  .net-actions {
+    margin-top: 23px;
+  }
+  .network-selector {
+    margin-bottom: 16px;
+  }
+  .cn-suite .net-actions .net-primary,
+  .cn-suite .net-actions .net-secondary {
+    min-height: 46px;
+  }
+}
+@media (max-width: 900px) {
+  .net-head {
+    gap: 0;
+    margin-inline: 0;
+  }
+  .cn-suite .titlebar-brand {
+    font-size: 14px;
+  }
+  .net-head .cn-plain {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  .net-head .cn-plain small {
+    display: none;
+  }
+  .net-head .cn-plain > svg {
+    display: none;
+  }
+}
+@media (max-width: 690px) {
+  .cn-suite .net-home > .cn-hub {
+    flex: none;
+    height: auto;
+  }
+  .cn-suite .command-results {
+    grid-template-columns: 1fr;
+  }
+  .cn-suite .net-head .tasks-entry,
+  .cn-suite .titlebar-brand > .cn-back + img,
+  .cn-suite .net-head .tray-entry {
+    display: none;
+  }
+}
+.network-home-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.network-home-shell > .cn-hub {
+  flex: 1;
+  min-height: 500px;
+}
+.network-home-shell > .notice,
+.network-home-shell > .preview-note {
+  margin: 12px 24px 0;
+}
+.cn-suite .workspace {
+  width: 100%;
+}
+@media (max-width: 690px) {
+  .network-home-shell {
+    min-height: auto;
+  }
+  .network-home-shell > .cn-hub {
+    flex: none;
+  }
+}
+
+.cn-suite main:focus {
+  outline: none;
+}
+.cn-suite .card[id^='utility-']:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 1000px) {
+  .net-head {
+    margin-inline: 12px;
+    gap: 6px;
+  }
+  .cn-suite .net-head .cn-plain {
+    padding-inline: 8px;
+  }
+  .cn-suite .net-head .cn-plain small {
+    display: none;
+  }
+}
+@media (max-height: 730px) {
+  .page-content:has(#config-panel) {
+    padding-block: 12px;
+  }
+  #config-panel .card {
+    padding-block: 12px;
+  }
+}

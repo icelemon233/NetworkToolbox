@@ -12,7 +12,7 @@ pnpm test
 pnpm build
 dotnet restore native/NetworkToolbox.Native.csproj --locked-mode
 dotnet publish native/NetworkToolbox.Native.csproj -c Release --no-restore -o native/publish -p:DebugType=None -p:DebugSymbols=false
-native/publish/NetworkToolbox.Native.exe --self-test
+& 'native/publish/NetworkToolbox 网络管理.exe' --self-test
 pnpm desktop
 pnpm package
 ```

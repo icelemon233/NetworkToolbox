@@ -22,7 +22,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Native publish failed.' }
     $after = & node (Join-Path $PSScriptRoot 'cinna-build-inputs.mjs') read $projectRoot native | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $after.digest -ne $inputs.digest) { throw 'Native inputs changed during compilation.' }
-    foreach ($running in @(Get-Process -Name 'NetworkToolbox.Native' -ErrorAction SilentlyContinue)) {
+    foreach ($running in @(Get-Process -Name 'NetworkToolbox 网络管理','NetworkToolbox.Native' -ErrorAction SilentlyContinue)) {
         if ($running.Path -and $running.Path.StartsWith($publish + '\', [StringComparison]::OrdinalIgnoreCase)) {
             throw 'Close the development application and its jobs before replacing its native worker.'
         }
@@ -44,7 +44,7 @@ try {
         if ((Test-Path -LiteralPath $previous) -and -not (Test-Path -LiteralPath $publish)) { Move-Item -LiteralPath $previous -Destination $publish }
         throw
     }
-    $outputs = @{ 'native/publish/NetworkToolbox.Native.exe' = (Get-FileHash -LiteralPath (Join-Path $publish 'NetworkToolbox.Native.exe')).Hash.ToLowerInvariant() }
+    $outputs = @{ 'native/publish/NetworkToolbox 网络管理.exe' = (Get-FileHash -LiteralPath (Join-Path $publish 'NetworkToolbox 网络管理.exe')).Hash.ToLowerInvariant() }
     New-Item -ItemType Directory -Force -Path '.packaging' | Out-Null
     @{ inputs = $inputs; outputs = $outputs } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath '.packaging/native-build.json' -Encoding utf8NoBOM
 } finally { Pop-Location }

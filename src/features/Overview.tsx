@@ -1,3 +1,4 @@
+import { wirelessView } from '../shared/wireless';
 import {
   Laptop,
   Router,
@@ -21,18 +22,8 @@ import { LineChart } from '../shared/charts';
 export function OverviewPage() {
   const app = useApp(),
     action = useAction();
-  const o = app.overview,
-    a = o?.adapters.find((a) => a.id === app.adapterId),
-    c = a
-      ? o?.wifi.find(
-          (w) => w.interfaceId.toLowerCase() === a?.id.replace(/[{}]/g, '').toLowerCase(),
-        )
-      : o?.wifi[0];
-  const current = app.wifi?.networks.find(
-    (n) =>
-      n.connected &&
-      (!a || n.interfaceId.toLowerCase() === a.id.replace(/[{}]/g, '').toLowerCase()),
-  );
+  const o = app.overview;
+  const { adapter: a, connection: c, wireless, current } = wirelessView(o, app.wifi, app.adapterId);
   const rate = app.rates.at(-1);
   const gateway = a
     ? (a.gateways.find((value) => !value.includes(':')) ?? a.gateways[0] ?? null)
@@ -62,7 +53,7 @@ export function OverviewPage() {
           <div className="connection-card">
             <div className="connection-intro">
               <div className="connection-icon">
-                {c || a?.type === 'Wireless80211' ? <Wifi size={24} /> : <Network size={24} />}
+                {wireless ? <Wifi size={24} /> : <Network size={24} />}
               </div>
               <div>
                 <div className="connection-name">{c?.ssid ?? a?.name ?? '未选择网卡'}</div>
@@ -119,7 +110,9 @@ export function OverviewPage() {
           <div className="metrics-grid">
             <Metric
               label="接收链路速率"
-              value={c ? Math.round(c.receiveMbps) : (a?.speedMbps ?? '—')}
+              value={
+                a?.status === 'Up' ? (c ? Math.round(c.receiveMbps) : a.speedMbps || '—') : '—'
+              }
               unit="Mbps"
               detail="网卡协商速率"
               accent
@@ -131,7 +124,7 @@ export function OverviewPage() {
               detail={
                 current
                   ? `信道 ${current.channel} · ${current.width ?? '未知'} MHz 广播频宽`
-                  : a?.type === 'Wireless80211'
+                  : wireless
                     ? '暂无读数'
                     : '当前网卡未使用 Wi-Fi'
               }
@@ -214,7 +207,7 @@ export function OverviewPage() {
                   ['适配器', a?.name ?? '—'],
                   ['IPv4', ip ? `${ip.address} / ${ip.prefix}` : '—'],
                   ['网卡网关', gateway ?? '—'],
-                  ['DNS', a?.dns.join('、') ?? '—'],
+                  ['DNS', a?.dns.filter((value) => value.trim()).join('、') || '—'],
                   [
                     'IPv6',
                     a?.addresses.some(

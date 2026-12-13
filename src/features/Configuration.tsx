@@ -17,7 +17,8 @@ import {
   Table,
   KeyValues,
 } from '../shared/ui';
-export function ConfigurationPage() {
+import { configurationTabs, type ToolIntent } from '../shared/toolSearch';
+export function ConfigurationPage({ intent }: { intent?: ToolIntent }) {
   const planTrigger = useRef<HTMLElement | null>(null);
   const app = useApp(),
     action = useAction(),
@@ -58,6 +59,9 @@ export function ConfigurationPage() {
     );
     if (result) setPlan(result);
   }
+  useEffect(() => {
+    if (intent?.section) setTab(intent.section);
+  }, [intent]);
   return (
     <>
       <PageHeader
@@ -69,14 +73,7 @@ export function ConfigurationPage() {
         panelId="config-panel"
         value={tab}
         onChange={setTab}
-        items={[
-          { id: 'dns', label: 'DNS 设置' },
-          { id: 'ip', label: 'IP 与 DHCP' },
-          { id: 'mtu', label: 'MTU' },
-          { id: 'proxy', label: '系统用户代理' },
-          { id: 'adapter', label: '网卡开关' },
-          { id: 'backups', label: '配置恢复' },
-        ]}
+        items={configurationTabs}
       />
       <div role="tabpanel" id="config-panel" aria-labelledby={tabLabelId('config-panel', tab)}>
         {tab === 'backups' ? (

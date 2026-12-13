@@ -60,12 +60,14 @@ export function PageHeader({
   );
 }
 export function Card({
+  anchorId,
   title,
   caption,
   children,
   actions,
   className = '',
 }: {
+  anchorId?: string;
   title?: string;
   caption?: string;
   children: ReactNode;
@@ -73,7 +75,7 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={`card ${className}`}>
+    <section id={anchorId} tabIndex={anchorId ? -1 : undefined} className={`card ${className}`}>
       {(title || actions) && (
         <div className="card-head">
           <div>

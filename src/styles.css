@@ -2753,3 +2753,8 @@ tbody tr:hover {
     padding: 16px;
   }
 }
+
+:root[data-theme='dark'] img.brand-day,
+:root:not([data-theme='dark']) img.brand-night {
+  display: none;
+}

@@ -23,7 +23,11 @@
     "desktop/product.json",
     "desktop/window-shell.json",
     "scripts/cinna-build-inputs.mjs",
-    "scripts/cinna-product.json"
+    "scripts/cinna-product.json",
+    "scripts/icon-set.json",
+    "scripts/cinna-icons.mjs",
+    "assets/icon.ico",
+    "assets/tray.png"
   ],
   "nativeInputs": [
     "native",
@@ -31,7 +35,9 @@
     "scripts/build.ps1",
     "scripts/cinna-build-inputs.mjs",
     "scripts/cinna-product.json",
-    "scripts/build-native.ps1"
+    "scripts/build-native.ps1",
+    "scripts/icon-set.json",
+    "scripts/cinna-icons.mjs"
   ],
   "buildExcludes": ["native/bin", "native/obj", "native/publish"]
 }

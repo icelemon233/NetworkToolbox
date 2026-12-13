@@ -425,61 +425,63 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
         if (!win.isDestroyed())
           win.webContents.send('toolbox:event', { name: 'offline', data: {} });
       });
-      try {
-        tray = new Tray(nativeImage.createFromPath(path.join(root, 'assets/tray.png')));
-        tray.setToolTip(qa ? `${product.productName} · UI QA` : product.productName);
-        trayMenu = new TrayMenu({
-          restoreFocus: () => tray?.focus(),
-          reportError: (error) =>
-            void dialog.showMessageBox(win, { type: 'error', message: error.message }),
-          items: [
-            {
-              id: 'open',
-              icon: 'app-window',
-              label: `打开 ${product.productName}`,
-              click: () => {
-                restoreWindow();
+      if (!qa?.hidden) {
+        try {
+          tray = new Tray(nativeImage.createFromPath(path.join(root, 'assets/tray.png')));
+          tray.setToolTip(qa ? `${product.productName} · UI QA` : product.productName);
+          trayMenu = new TrayMenu({
+            restoreFocus: () => tray?.focus(),
+            reportError: (error) =>
+              void dialog.showMessageBox(win, { type: 'error', message: error.message }),
+            items: [
+              {
+                id: 'open',
+                icon: 'app-window',
+                label: `打开 ${product.productName}`,
+                click: () => {
+                  restoreWindow();
+                },
               },
-            },
-            {
-              id: 'tasks',
-              icon: 'activity',
-              label: '后台检测任务',
-              click: () => {
-                restoreWindow();
-                win.webContents.send('toolbox:event', {
-                  name: 'navigate',
-                  data: { page: 'tasks' },
-                });
+              {
+                id: 'tasks',
+                icon: 'activity',
+                label: '后台检测任务',
+                click: () => {
+                  restoreWindow();
+                  win.webContents.send('toolbox:event', {
+                    name: 'navigate',
+                    data: { page: 'tasks' },
+                  });
+                },
               },
-            },
-            {},
-            { id: 'exit', icon: 'power', label: '退出应用', click: () => app.quit() },
-          ],
-        });
-        await trayMenu.ready;
-        tray.on('right-click', (_event, bounds) => {
-          void trayMenu
-            .popup(bounds)
-            .catch((error) =>
-              dialog.showMessageBox(win, { type: 'error', message: error.message }),
-            );
-        });
-        tray.on('double-click', () => {
-          restoreWindow();
-        });
-        tray.on('click', restoreWindow);
-      } catch {
-        trayMenu?.dispose();
-        trayMenu = undefined;
-        tray?.destroy();
-        tray = undefined;
-        win.once('ready-to-show', () => {
-          void dialog.showMessageBox(win, {
-            type: 'warning',
-            message: '系统托盘不可用，窗口将保持打开。可在应用设置中退出。',
+              {},
+              { id: 'exit', icon: 'power', label: '退出应用', click: () => app.quit() },
+            ],
           });
-        });
+          await trayMenu.ready;
+          tray.on('right-click', (_event, bounds) => {
+            void trayMenu
+              .popup(bounds)
+              .catch((error) =>
+                dialog.showMessageBox(win, { type: 'error', message: error.message }),
+              );
+          });
+          tray.on('double-click', () => {
+            restoreWindow();
+          });
+          tray.on('click', restoreWindow);
+        } catch {
+          trayMenu?.dispose();
+          trayMenu = undefined;
+          tray?.destroy();
+          tray = undefined;
+          win.once('ready-to-show', () => {
+            void dialog.showMessageBox(win, {
+              type: 'warning',
+              message: '系统托盘不可用，窗口将保持打开。可在应用设置中退出。',
+            });
+          });
+        }
       }
       win.on('close', (event) => {
         if (!exiting) {
@@ -492,6 +494,13 @@ if (!app.requestSingleInstanceLock({ requestExit: process.argv.includes('--reque
             );
         }
       });
+      require('./cinna-icon-theme.cjs').bindAppearance(
+        win,
+        () => tray,
+        nativeTheme,
+        nativeImage,
+        path.join(root, 'assets/icon.ico'),
+      );
       if (developmentUrl) await win.loadURL(developmentUrl);
       else await win.loadFile(path.join(root, 'dist/index.html'));
       stopMaintenance = startMaintenance({

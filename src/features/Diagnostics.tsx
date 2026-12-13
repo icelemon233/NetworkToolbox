@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Route, Globe, Plug } from 'lucide-react';
 import { bridge } from '../shared/bridge';
 import { useApp, useAction, useJob } from '../shared/context';
@@ -23,8 +23,12 @@ import {
   Badge,
 } from '../shared/ui';
 import { LineChart } from '../shared/charts';
-export function DiagnosticsPage() {
+import { diagnosticsTabs, type ToolIntent } from '../shared/toolSearch';
+export function DiagnosticsPage({ intent }: { intent?: ToolIntent }) {
   const [tab, setTab] = useState('ping');
+  useEffect(() => {
+    if (intent?.section) setTab(intent.section);
+  }, [intent]);
   return (
     <>
       <PageHeader title="连通性诊断" />
@@ -33,12 +37,7 @@ export function DiagnosticsPage() {
         panelId="diagnostics-panel"
         value={tab}
         onChange={setTab}
-        items={[
-          { id: 'ping', label: 'Ping 与丢包' },
-          { id: 'trace', label: '路由追踪' },
-          { id: 'web', label: 'HTTP / TLS' },
-          { id: 'ports', label: '端口检测' },
-        ]}
+        items={diagnosticsTabs}
       />
       <div
         role="tabpanel"

@@ -62,18 +62,20 @@ const exclusiveActions = new Map([
 ]);
 
 class NativeClient extends EventEmitter {
-  constructor({ root, dataDirectory, packaged = false }) {
+  constructor({ root, dataDirectory, packaged = false, allowLegacyName = false }) {
     super();
     this.pending = new Map();
-    const exe = path.join(root, packaged ? '' : 'native/publish', 'NetworkToolbox.Native.exe');
+    let exe = path.join(root, packaged ? '' : 'native/publish', 'NetworkToolbox 网络管理.exe');
+    if (packaged && allowLegacyName && !fs.existsSync(exe)) exe = path.join(root, 'NetworkToolbox.Native.exe');
     let command = exe,
       args = [];
     if (!fs.existsSync(exe)) {
+      if (packaged) throw new Error('网络管理组件缺失，请重新安装 NetworkToolbox。');
       const sdk = path.resolve(root, '../tools/dotnet/dotnet.exe');
       if (!fs.existsSync(sdk)) throw new Error('本机服务尚未构建，请先构建 native 项目。');
       command = sdk;
       args = [
-        path.join(root, 'native/bin/Debug/net10.0-windows/win-x64/NetworkToolbox.Native.dll'),
+        path.join(root, 'native/bin/Debug/net10.0-windows/win-x64/NetworkToolbox 网络管理.dll'),
       ];
     }
     this.child = spawn(command, [...args, '--data-dir', dataDirectory], {

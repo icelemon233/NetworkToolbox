@@ -27,7 +27,7 @@ try {
   pnpm test:tray-menu
   if ($LASTEXITCODE -ne 0) { throw 'Hidden tray menu regression failed' }
   & (Join-Path $PSScriptRoot 'build-native.ps1') -Dotnet $Dotnet
-  & '.\native\publish\NetworkToolbox.Native.exe' --self-test
+  & '.\native\publish\NetworkToolbox 网络管理.exe' --self-test
   if ($LASTEXITCODE -ne 0) { throw 'Native tests failed' }
   if ($Package) {
     pnpm package

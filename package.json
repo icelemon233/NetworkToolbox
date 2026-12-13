@@ -1,6 +1,6 @@
 {
   "name": "network-toolbox",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -67,6 +67,8 @@
     "files": [
       "dist/**/*",
       "desktop/main.cjs",
+      "desktop/cinna-icon-theme.cjs",
+      "desktop/app-dark.ico",
       "desktop/preload.cjs",
       "desktop/native-client.cjs",
       "desktop/window-preferences.cjs",
