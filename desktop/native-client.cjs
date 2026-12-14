@@ -65,9 +65,15 @@ class NativeClient extends EventEmitter {
   constructor({ root, dataDirectory, packaged = false, allowLegacyName = false }) {
     super();
     this.pending = new Map();
-    let exe = path.join(root, packaged ? '' : 'native/publish', 'NetworkToolbox 网络管理.exe');
-    if (packaged && allowLegacyName && !fs.existsSync(exe))
-      exe = path.join(root, 'NetworkToolbox.Native.exe');
+    let exe = path.join(
+      root,
+      packaged ? '' : 'native/publish',
+      'NetworkToolbox - 网络诊断与配置.exe',
+    );
+    if (packaged && allowLegacyName && !fs.existsSync(exe)) {
+      const previous = path.join(root, 'NetworkToolbox 网络管理.exe');
+      exe = fs.existsSync(previous) ? previous : path.join(root, 'NetworkToolbox.Native.exe');
+    }
     let command = exe,
       args = [];
     if (!fs.existsSync(exe)) {
@@ -76,7 +82,10 @@ class NativeClient extends EventEmitter {
       if (!fs.existsSync(sdk)) throw new Error('本机服务尚未构建，请先构建 native 项目。');
       command = sdk;
       args = [
-        path.join(root, 'native/bin/Debug/net10.0-windows/win-x64/NetworkToolbox 网络管理.dll'),
+        path.join(
+          root,
+          'native/bin/Debug/net10.0-windows/win-x64/NetworkToolbox - 网络诊断与配置.dll',
+        ),
       ];
     }
     this.child = spawn(command, [...args, '--data-dir', dataDirectory], {

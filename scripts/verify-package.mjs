@@ -134,7 +134,7 @@ const layers = Array.from({ length: count }, (_, i) => {
 });
 for (const file of [
   path.join(payloadRoot, 'NetworkToolbox.exe'),
-  path.join(payloadRoot, 'resources/native/NetworkToolbox 网络管理.exe'),
+  path.join(payloadRoot, 'resources/native/NetworkToolbox - 网络诊断与配置.exe'),
   setup,
   ...extraFiles,
 ]) {

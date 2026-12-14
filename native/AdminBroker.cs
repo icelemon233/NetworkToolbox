@@ -40,99 +40,88 @@ public static class AdminBroker
     {
         if (IsAdmin())
             return JsonSerializer.SerializeToNode(await Execute(method, p, store), JsonDefaults.Options)!;
-        string pipe = "NetworkToolbox-" + Guid.NewGuid().ToString("N");
-        using NamedPipeServerStream server = new(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        using Process child = Launch(pipe, store);
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(120));
-        await server.WaitForConnectionAsync(timeout.Token);
-        using StreamWriter writer = new(server, new UTF8Encoding(false), leaveOpen: true)
-        {
-            AutoFlush = true
-        };
-        using StreamReader reader = new(server, Encoding.UTF8, leaveOpen: true);
-        await writer.WriteLineAsync(JsonSerializer.Serialize(new
-        {
-            method,
-            @params = p
-        }, JsonDefaults.Options));
-        string response = await reader.ReadLineAsync(timeout.Token) ?? throw new Exception("管理员操作未返回结果");
-        JsonNode result = JsonNode.Parse(response)!;
-        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
-        if (result["error"] is { } error)
-            throw new Exception(error.ToString());
-        return result["result"]?.DeepClone() ?? new JsonObject();
+        return await Request(store, method, p, null, CancellationToken.None);
     }
-    public static async Task<object> Traffic(LocalStore store, Job job, Action<object> sample)
+
+    public static async Task<object> Traffic(LocalStore store, Job job, Action<object> sample) =>
+        await Request(store, "traffic", new(), sample, job.Cancellation.Token);
+
+    static async Task<JsonNode> Request(LocalStore store, string method, JsonObject parameters,
+        Action<object>? sample, CancellationToken stop)
     {
-        string pipe = "NetworkToolbox-" + Guid.NewGuid().ToString("N");
-        using NamedPipeServerStream server = new(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        using Process child = Launch(pipe, store);
-        using CancellationTokenSource start = CancellationTokenSource.CreateLinkedTokenSource(job.Cancellation.Token);
-        start.CancelAfter(TimeSpan.FromSeconds(90));
-        await server.WaitForConnectionAsync(start.Token);
-        using StreamWriter writer = new(server, new UTF8Encoding(false), leaveOpen: true)
-        {
-            AutoFlush = true
-        };
-        using StreamReader reader = new(server, Encoding.UTF8, leaveOpen: true);
-        await writer.WriteLineAsync("{\"method\":\"traffic\",\"params\":{}}");
-        int count = 0;
-        using var registration = job.Cancellation.Token.Register(() => { try { server.Dispose(); } catch { } });
+        stop.ThrowIfCancellationRequested();
+        string name = AdminPipe.NewName();
+        using var server = AdminPipe.Create(name);
+        using Process child = Launch(name, store);
+        using var startup = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        startup.CancelAfter(TimeSpan.FromSeconds(sample is null ? 120 : 90));
+        Task exited = child.WaitForExitAsync();
         try
         {
-            while (!job.Cancellation.IsCancellationRequested)
+            Task connected = server.WaitForConnectionAsync(startup.Token);
+            if (await Task.WhenAny(connected, exited) == exited && !connected.IsCompleted)
             {
-                string? line = await reader.ReadLineAsync(job.Cancellation.Token);
-                if (line is null)
-                    break;
-                JsonNode response = JsonNode.Parse(line)!;
-                if (response["error"] is { } error)
-                    throw new Exception(error.ToString());
-                if (response["sample"] is { } data)
+                await startup.CancelAsync();
+                try { await connected; } catch (OperationCanceledException) { }
+                stop.ThrowIfCancellationRequested();
+                throw new IOException("管理员进程已退出。");
+            }
+            await connected;
+            return await AdminPipe.Exchange(server, child.Id, method, parameters, sample, startup.Token, stop);
+        }
+        catch (OperationCanceledException ex) when (!stop.IsCancellationRequested)
+        {
+            throw new TimeoutException(sample is null
+                ? "管理员操作超时，请先检查操作结果。"
+                : "等待流量监测启动超时，请重新启动监测。", ex);
+        }
+        catch (IOException ex)
+        {
+            stop.ThrowIfCancellationRequested();
+            throw new InvalidOperationException(sample is null
+                ? "管理员进程连接中断，请先检查操作结果。"
+                : "流量监测连接中断，请重新启动监测。", ex);
+        }
+        finally
+        {
+            // Closing the server tells a streaming worker to stop its ETW session.
+            server.Dispose();
+            await Task.WhenAny(exited, Task.Delay(TimeSpan.FromSeconds(5)));
+        }
+    }
+
+    public static async Task<int> RunWorker(string name, LocalStore store)
+    {
+        if (!IsAdmin()) return 1;
+        try
+        {
+            using var client = await AdminPipe.Connect(name);
+            using var reader = new StreamReader(client, Encoding.UTF8, leaveOpen: true);
+            string? line = await reader.ReadLineAsync();
+            if (line is null) return 0;
+            try
+            {
+                if (line.Length > 1_000_000)
+                    throw new InvalidDataException("请求过大");
+                JsonObject request = JsonNode.Parse(line)!.AsObject();
+                string method = request.Get("method", "")!;
+                if (method == "traffic")
                 {
-                    sample(data.DeepClone());
-                    count++;
+                    await TrafficWorker(client);
+                    return 0;
                 }
+                object result = await Execute(method, request["params"]?.AsObject() ?? new(), store);
+                await AdminPipe.Write(client, new { result });
             }
-        }
-        catch (IOException) when (job.Cancellation.IsCancellationRequested) { }
-        finally { server.Dispose(); if (!child.HasExited) await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
-        job.Cancellation.Token.ThrowIfCancellationRequested();
-        return new
-        {
-            samples = count
-        };
-    }
-    public static async Task RunWorker(string pipe, LocalStore store)
-    {
-        if (!IsAdmin() || !pipe.StartsWith("NetworkToolbox-", StringComparison.Ordinal) || pipe.Length > 100)
-            return;
-        using NamedPipeClientStream client = new(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        await client.ConnectAsync(30000);
-        using StreamReader reader = new(client, Encoding.UTF8, leaveOpen: true);
-        using StreamWriter writer = new(client, new UTF8Encoding(false), leaveOpen: true)
-        {
-            AutoFlush = true
-        };
-        try
-        {
-            string line = await reader.ReadLineAsync() ?? throw new Exception("请求已关闭");
-            if (line.Length > 1_000_000)
-                throw new Exception("请求过大");
-            JsonObject request = JsonNode.Parse(line)!.AsObject();
-            string method = request.Get("method", "")!;
-            if (method == "traffic")
+            catch (Exception ex) when (client.IsConnected)
             {
-                await TrafficWorker(writer, client);
-                return;
+                await AdminPipe.Write(client, new { error = ex.Message });
             }
-            object result = await Execute(method, request["params"]?.AsObject() ?? new(), store);
-            await writer.WriteLineAsync(JsonSerializer.Serialize(new
-            {
-                result
-            }, JsonDefaults.Options));
+            return 0;
         }
-        catch (Exception ex) { try { await writer.WriteLineAsync(JsonSerializer.Serialize(new { error = ex.Message }, JsonDefaults.Options)); } catch (IOException) { } }
+        catch (IOException) { return 1; }
+        catch (TimeoutException) { return 1; }
+        catch (UnauthorizedAccessException) { return 1; }
     }
     static async Task<object> Execute(string method, JsonObject p, LocalStore store) => method switch
     {
@@ -143,7 +132,7 @@ public static class AdminBroker
         _ => throw new Exception("此管理员操作不受支持")
     };
     static async Task<object> FlushDns(){var r=await Shell.Run(Path.Combine(Environment.SystemDirectory,"ipconfig.exe"),["/flushdns"]);if(r.Code!=0)throw new Exception("清除 DNS 缓存失败："+r.Output+r.Error);return new{ok=true};}
-    static async Task TrafficWorker(StreamWriter writer, NamedPipeClientStream pipe)
+    static async Task TrafficWorker(NamedPipeClientStream pipe)
     {
         using TraceEventSession session = new("NetworkToolbox-" + Guid.NewGuid().ToString("N"))
         {
@@ -156,22 +145,29 @@ public static class AdminBroker
                 return;
             counters.AddOrUpdate(pid, up ? (size, 0) : (0, size), (_, v) => up ? (v.Up + size, v.Down) : (v.Up, v.Down + size));
         }
-        session.Source.Kernel.TcpIpSend += e => Add(e.ProcessID, e.size, true);
-        session.Source.Kernel.TcpIpRecv += e => Add(e.ProcessID, e.size, false);
-        session.Source.Kernel.UdpIpSend += e => Add(e.ProcessID, e.size, true);
-        session.Source.Kernel.UdpIpRecv += e => Add(e.ProcessID, e.size, false);
-        session.Source.Kernel.TcpIpSendIPV6 += e => Add(e.ProcessID, e.size, true);
-        session.Source.Kernel.TcpIpRecvIPV6 += e => Add(e.ProcessID, e.size, false);
-        session.Source.Kernel.UdpIpSendIPV6 += e => Add(e.ProcessID, e.size, true);
-        session.Source.Kernel.UdpIpRecvIPV6 += e => Add(e.ProcessID, e.size, false);
+        // Reading Source starts this named session. The kernel provider must be enabled first.
         session.EnableKernelProvider(KernelTraceEventParser.Keywords.NetworkTCPIP);
-        Task processing = Task.Run(() => session.Source.Process());
+        var source = session.Source;
+        var kernel = source.Kernel;
+        kernel.TcpIpSend += e => Add(e.ProcessID, e.size, true);
+        kernel.TcpIpRecv += e => Add(e.ProcessID, e.size, false);
+        kernel.UdpIpSend += e => Add(e.ProcessID, e.size, true);
+        kernel.UdpIpRecv += e => Add(e.ProcessID, e.size, false);
+        kernel.TcpIpSendIPV6 += e => Add(e.ProcessID, e.size, true);
+        kernel.TcpIpRecvIPV6 += e => Add(e.ProcessID, e.size, false);
+        kernel.UdpIpSendIPV6 += e => Add(e.ProcessID, e.size, true);
+        kernel.UdpIpRecvIPV6 += e => Add(e.ProcessID, e.size, false);
+        Task processing = Task.Run(() => source.Process());
         Stopwatch clock = Stopwatch.StartNew();
         try
         {
             while (pipe.IsConnected)
             {
-                await Task.Delay(1000);
+                if (await Task.WhenAny(processing, Task.Delay(1000)) == processing)
+                {
+                    await processing;
+                    throw new InvalidOperationException("Windows 流量采集已停止，请重新启动监测。");
+                }
                 double seconds = clock.Elapsed.TotalSeconds;
                 clock.Restart();
                 List<object> rows = [];
@@ -194,18 +190,22 @@ public static class AdminBroker
                         downloadBps = n.Down / seconds
                     });
                 }
-                await writer.WriteLineAsync(JsonSerializer.Serialize(new
+                await AdminPipe.Write(pipe, new
                 {
                     sample = new
                     {
                         timestamp = DateTimeOffset.Now,
                         rows,
-                        eventsLost = session.Source.EventsLost,
+                        eventsLost = source.EventsLost,
                         source = "Windows ETW TCP/UDP"
                     }
-                }, JsonDefaults.Options));
+                });
             }
         }
-        finally { session.Stop(); try { await processing.WaitAsync(TimeSpan.FromSeconds(3)); } catch { } }
+        finally
+        {
+            session.Stop();
+            await processing.WaitAsync(TimeSpan.FromSeconds(3));
+        }
     }
 }

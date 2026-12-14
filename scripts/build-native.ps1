@@ -22,10 +22,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Native publish failed.' }
     $after = & node (Join-Path $PSScriptRoot 'cinna-build-inputs.mjs') read $projectRoot native | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $after.digest -ne $inputs.digest) { throw 'Native inputs changed during compilation.' }
-    foreach ($running in @(Get-Process -Name 'NetworkToolbox 网络管理','NetworkToolbox.Native' -ErrorAction SilentlyContinue)) {
+    foreach ($running in @(Get-Process -Name 'NetworkToolbox - 网络诊断与配置','NetworkToolbox 网络管理','NetworkToolbox.Native' -ErrorAction SilentlyContinue)) {
         if ($running.Path -and $running.Path.StartsWith($publish + '\', [StringComparison]::OrdinalIgnoreCase)) {
             throw 'Close the development application and its jobs before replacing its native worker.'
         }
+    }
+    $helper = Get-Item -LiteralPath (Join-Path $staging 'NetworkToolbox - 网络诊断与配置.exe')
+    if ($helper.VersionInfo.FileDescription -cne $helper.BaseName -or $helper.VersionInfo.ProductName -cne 'NetworkToolbox') {
+        throw 'The helper name and file description must identify the product and action.'
     }
     $previous = Join-Path $projectRoot ('.packaging\native-previous-' + [Guid]::NewGuid().ToString('N'))
     foreach ($target in @($staging, $previous)) {
@@ -44,7 +48,7 @@ try {
         if ((Test-Path -LiteralPath $previous) -and -not (Test-Path -LiteralPath $publish)) { Move-Item -LiteralPath $previous -Destination $publish }
         throw
     }
-    $outputs = @{ 'native/publish/NetworkToolbox 网络管理.exe' = (Get-FileHash -LiteralPath (Join-Path $publish 'NetworkToolbox 网络管理.exe')).Hash.ToLowerInvariant() }
+    $outputs = @{ 'native/publish/NetworkToolbox - 网络诊断与配置.exe' = (Get-FileHash -LiteralPath (Join-Path $publish 'NetworkToolbox - 网络诊断与配置.exe')).Hash.ToLowerInvariant() }
     New-Item -ItemType Directory -Force -Path '.packaging' | Out-Null
     @{ inputs = $inputs; outputs = $outputs } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath '.packaging/native-build.json' -Encoding utf8NoBOM
 } finally { Pop-Location }

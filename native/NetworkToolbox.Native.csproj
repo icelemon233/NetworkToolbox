@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
-    <AssemblyName>NetworkToolbox 网络管理</AssemblyName><AssemblyTitle>NetworkToolbox 网络管理</AssemblyTitle><RootNamespace>NetworkToolbox</RootNamespace>
+    <AssemblyName>NetworkToolbox - 网络诊断与配置</AssemblyName><AssemblyTitle>NetworkToolbox - 网络诊断与配置</AssemblyTitle><RootNamespace>NetworkToolbox</RootNamespace>
     <Company>Cinna</Company><Authors>Cinna</Authors><Product>NetworkToolbox</Product>
     <Copyright>Copyright © 2026 Cinna</Copyright><ApplicationIcon>../assets/icon.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

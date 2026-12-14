@@ -12,6 +12,12 @@ namespace NetworkToolbox;
 public static class SystemNetwork
 {
     public static NetworkInterface[] Adapters() => NetworkInterface.GetAllNetworkInterfaces().Where(n => n.NetworkInterfaceType != NetworkInterfaceType.Loopback).ToArray();
+    // A filter bound to a NIC can report Up without having an IP stack of its own.
+    // Keep disconnected, virtual and IPv6-only adapters available for configuration.
+    internal static bool IsSelectable(NetworkInterface adapter) =>
+        adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
+        adapter.OperationalStatus != OperationalStatus.NotPresent &&
+        (adapter.Supports(NetworkInterfaceComponent.IPv4) || adapter.Supports(NetworkInterfaceComponent.IPv6));
     public static NetworkInterface Adapter(string id) => Adapters().FirstOrDefault(a => a.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? throw new Exception("选中的网卡已不存在，请刷新后重试");
     public static string? Gateway() => Adapters().Where(a => a.OperationalStatus == OperationalStatus.Up).OrderBy(a => a.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? 0 : 1).SelectMany(a => a.GetIPProperties().GatewayAddresses).Select(g => g.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !a.Equals(IPAddress.Any))?.ToString();
     public static async Task<object> Snapshot()
@@ -24,7 +30,7 @@ public static class SystemNetwork
         }
         catch (Exception ex) { wifiError = ex.Message; }
         using var proxy = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
-        var adapters = Adapters().Select(a => { var p = a.GetIPProperties(); IPv4InterfaceStatistics? s = null; try { s = a.GetIPv4Statistics(); } catch { } int? index = null; try { index = p.GetIPv4Properties()?.Index; } catch { } return new { id = a.Id, name = a.Name, description = a.Description, type = a.NetworkInterfaceType.ToString(), status = a.OperationalStatus.ToString(), speedMbps = a.Speed / 1_000_000d, mac = a.GetPhysicalAddress().ToString(), index, addresses = p.UnicastAddresses.Select(x => new { address = x.Address.ToString(), prefix = x.PrefixLength, family = x.Address.AddressFamily.ToString() }), gateways = p.GatewayAddresses.Select(x => x.Address.ToString()), dns = p.DnsAddresses.Select(x => x.ToString()), receivedBytes = s?.BytesReceived, sentBytes = s?.BytesSent }; }).ToArray();
+        var adapters = Adapters().Where(IsSelectable).Select(a => { var p = a.GetIPProperties(); IPv4InterfaceStatistics? s = null; try { s = a.GetIPv4Statistics(); } catch { } int? index = null; try { index = p.GetIPv4Properties()?.Index; } catch { } return new { id = a.Id, name = a.Name, description = a.Description, type = a.NetworkInterfaceType.ToString(), status = a.OperationalStatus.ToString(), speedMbps = a.Speed / 1_000_000d, mac = a.GetPhysicalAddress().ToString(), index, addresses = p.UnicastAddresses.Select(x => new { address = x.Address.ToString(), prefix = x.PrefixLength, family = x.Address.AddressFamily.ToString() }), gateways = p.GatewayAddresses.Select(x => x.Address.ToString()), dns = p.DnsAddresses.Select(x => x.ToString()), receivedBytes = s?.BytesReceived, sentBytes = s?.BytesSent }; }).ToArray();
         await Task.CompletedTask;
         return new
         {

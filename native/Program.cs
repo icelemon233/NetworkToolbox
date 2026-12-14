@@ -9,7 +9,7 @@ if (args.Contains("--ensure-exit")) { Environment.ExitCode = await InstallLifecy
 if (args.Contains("--self-test")) { try{SelfTests.Run();}catch(Exception ex){Console.Error.WriteLine(ex);Environment.ExitCode=1;} return; }
 string dataDirectory = Argument("--data-dir") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetworkToolbox");
 LocalStore store = new(dataDirectory);
-if (Argument("--elevated") is { } pipeName) { await AdminBroker.RunWorker(pipeName, store); return; }
+if (Argument("--elevated") is { } pipeName) { Environment.ExitCode = await AdminBroker.RunWorker(pipeName, store); return; }
 object outputLock = new();
 void Send(object message) { lock (outputLock) Console.WriteLine(JsonSerializer.Serialize(message, JsonDefaults.Options)); }
 using Toolbox toolbox = new(store, (name, data) => Send(new { @event = name, data }));

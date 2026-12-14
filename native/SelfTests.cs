@@ -1,10 +1,19 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Net.NetworkInformation;
 
 namespace NetworkToolbox;
 
 public static class SelfTests
 {
+    sealed class TestAdapter(NetworkInterfaceType type, OperationalStatus status, bool ipv4, bool ipv6) : NetworkInterface
+    {
+        public override NetworkInterfaceType NetworkInterfaceType => type;
+        public override OperationalStatus OperationalStatus => status;
+        public override bool Supports(NetworkInterfaceComponent component) =>
+            component == NetworkInterfaceComponent.IPv4 ? ipv4 : ipv6;
+    }
+
     public static void Run()
     {
         int passed = 0;
@@ -41,6 +50,16 @@ public static class SelfTests
         Check("reports remove HTTP cookies, authorization and URL credentials",()=>{JsonObject n=new(){["url"]="https://example.com/check?token=private-query",["headers"]=new JsonObject{["Set-Cookie"]="session=private-cookie",["Authorization"]="Bearer private-auth"},["server"]="socks5://name:private-proxy@127.0.0.1:1080"};string clean=Report.Redact(n).ToJsonString();foreach(string secret in new[]{"private-query","private-cookie","private-auth","private-proxy"})if(clean.Contains(secret))throw new Exception("Report credential leak");});
         Check("configuration previews are protected without applying settings",()=>{var s=new LocalStore(Path.Combine(Environment.CurrentDirectory,".runtime","config-tests"));var c=new ConfigurationService(s);JsonNode plan=JsonSerializer.SerializeToNode(c.Plan(new(){["type"]="proxy",["desired"]=new JsonObject{["enabled"]=false,["server"]="",["pac"]="https://example.com/proxy.pac?token=synthetic-private-value",["bypass"]=""}}).GetAwaiter().GetResult(),JsonDefaults.Options)!;byte[] stored=File.ReadAllBytes(s.PathFor("plans",plan["id"]!.ToString(),"bin"));if(System.Text.Encoding.UTF8.GetString(stored).Contains("synthetic-private-value"))throw new Exception("Plaintext configuration preview");});
         Check("peer /32 discovery range stays within attached subnet",()=>{var own=NetworkUtilities.Range("192.0.2.40/24");if(!NetworkUtilities.Contains(own,NetworkUtilities.Range("192.0.2.1/32"))||NetworkUtilities.Contains(own,NetworkUtilities.Range("192.0.1.0/23")))throw new Exception("Connected subnet containment failed");});
+        Check("private admin pipe, identity, request, streaming, cancellation and unexpected EOF",
+            () => AdminPipeTests.Run().GetAwaiter().GetResult());
+        Check("network selection excludes attached filters but retains disconnected and IPv6-only adapters", () =>
+        {
+            Equal(SystemNetwork.IsSelectable(new TestAdapter(NetworkInterfaceType.Ethernet, OperationalStatus.Up, false, false)), false);
+            Equal(SystemNetwork.IsSelectable(new TestAdapter(NetworkInterfaceType.Wireless80211, OperationalStatus.Down, true, false)), true);
+            Equal(SystemNetwork.IsSelectable(new TestAdapter(NetworkInterfaceType.Tunnel, OperationalStatus.Up, false, true)), true);
+            Equal(SystemNetwork.IsSelectable(new TestAdapter(NetworkInterfaceType.Ethernet, OperationalStatus.NotPresent, true, true)), false);
+            Equal(SystemNetwork.IsSelectable(new TestAdapter(NetworkInterfaceType.Loopback, OperationalStatus.Up, true, true)), false);
+        });
         RouterContractTests.Run().GetAwaiter().GetResult();
         Check("latency measurement prevents active Wi-Fi scan",()=>{WifiService wifi=new();wifi.BeginLatency(CancellationToken.None).GetAwaiter().GetResult();bool blocked=false;try{wifi.Scan(true).GetAwaiter().GetResult();}catch(WifiBusyException){blocked=true;}finally{wifi.EndLatency();}if(!blocked)throw new Exception("Scan isolation failed");});
         LanContractTests.Run().GetAwaiter().GetResult();
